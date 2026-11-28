@@ -138,3 +138,12 @@ mt5/_tester_runs/
 
 # tv_lab push cache (regenerated automatically)
 pine/.tv_lab_last_pushed.pine
+
+# London Strategic Edge data API key (private)
+monitor/.lse_api_key
+
+# London Strategic Edge tick downloads (data, not code)
+data/gold_futures_ticks/
+
+# Turtle TV UHV gold instance: a generated mirror of monitor/TurtleTVUHV (see gold_instance.py)
+monitor/TurtleTVGold/
