@@ -8,7 +8,13 @@ const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const C = { up: '#26a69a', down: '#ef5350', win: '#00e676', loss: '#ff5252', fast: '#ff9800', slow: '#2962ff', adx: '#b39ddb', muted: '#787b86' };
 const TRAIN_END = Date.UTC(2026, 6, 1) / 1000 - 3 * 3600;        // Jul 1 00:00 server time (the optimizer's train / test split)
-let TZ = 18000;
+let TZ = 'munich';                                              // Zee 2026-11-29: "i'm in munich now" - 'munich' (with summer time) or a fixed offset in seconds
+const _DST = {};                                                // EU summer time: last Sunday of March 01:00 UTC to last Sunday of October 01:00 UTC
+function euDst(t) { const y = new Date(t * 1000).getUTCFullYear(); if (!_DST[y]) { const ls = (m) => { const d = new Date(Date.UTC(y, m + 1, 0, 1)); return d.getTime() / 1000 - d.getUTCDay() * 86400; }; _DST[y] = [ls(2), ls(9)]; } return t >= _DST[y][0] && t < _DST[y][1]; }
+const tzo = (t) => (TZ === 'munich' ? (euDst(t) ? 7200 : 3600) : +TZ);   // seconds to add to a UTC time
+const L = (t) => t + tzo(t), U = (x) => x - tzo(x);               // UTC -> the chart's clock, and back
+const tzName = () => (TZ === 'munich' ? 'Munich time' : +TZ ? 'Pakistan time' : 'UTC');
+const tzShort = () => (TZ === 'munich' ? 'Munich' : +TZ ? 'PKT' : 'UTC');
 let BARS = null, INPUTS = null, DFL = {}, CUR = {}, RUNS = [], lastSeen;
 let TT = null, MT = null;                                      // { kind, events, TR, GH, EVB, ... }
 let chart, candles, emaF, emaS, adxS, adxLine = null, TVL = null, focusLines = [], eq = {};
@@ -34,7 +40,7 @@ const isNum = (s) => /^-?\d+(\.\d+)?$/.test(String(s).trim());
 const same = (a, b) => (isNum(a) && isNum(b) && String(a).trim().length <= 15 && String(b).trim().length <= 15 ? Math.abs(parseFloat(a) - parseFloat(b)) < 1e-9 : String(a).trim().toLowerCase() === String(b).trim().toLowerCase());
 function hm(d) { let h = d.getUTCHours(); const ap = h >= 12 ? 'PM' : 'AM'; h = h % 12 || 12; return `${h}:${String(d.getUTCMinutes()).padStart(2, '0')} ${ap}`; }
 function fullFmt(t) { const d = new Date(t * 1000); return `${DOW[d.getUTCDay()]} ${d.getUTCDate()} ${MON[d.getUTCMonth()]} ${d.getUTCFullYear()}  ${hm(d)}`; }
-function dt(t) { const d = new Date((t + TZ) * 1000); return `${MON[d.getUTCMonth()]} ${d.getUTCDate()}, ${hm(d)}`; }
+function dt(t) { const d = new Date((L(t)) * 1000); return `${MON[d.getUTCMonth()]} ${d.getUTCDate()}, ${hm(d)}`; }
 function tickFmt(t, type) {
   const d = new Date(t * 1000);
   if (type === 0) return String(d.getUTCFullYear());
@@ -70,7 +76,7 @@ function makeChart() {
   adxS = chart.addSeries(LW.HistogramSeries, { priceLineVisible: false, lastValueVisible: true, priceFormat: { type: 'volume' } }, 1);   // TurtleTVUHV: the bottom pane = tick volume (what the UHV reads), not ADX
   TVL = new TvLabels();
   candles.attachPrimitive(TVL);
-  chart.subscribeCrosshairMove((p) => { if (BARS) legend(p && p.time != null ? barIdx(p.time - TZ) : BARS.t.length - 1); });
+  chart.subscribeCrosshairMove((p) => { if (BARS) legend(p && p.time != null ? barIdx(U(p.time)) : BARS.t.length - 1); });
   chart.subscribeClick((p) => {
     if (!TT || !p || p.logical == null) return;
     if (p.point) {
@@ -85,8 +91,8 @@ function makeChart() {
 }
 function drawBars() {
   const B = BARS;
-  candles.setData(B.t.map((t, i) => ({ time: t + TZ, open: B.o[i], high: B.h[i], low: B.l[i], close: B.c[i] })));
-  adxS.setData(B.t.map((t, i) => ({ time: t + TZ, value: (B.v && B.v[i]) || 0, color: B.c[i] >= B.o[i] ? 'rgba(38,166,154,0.6)' : 'rgba(239,83,80,0.6)' })));
+  candles.setData(B.t.map((t, i) => ({ time: L(t), open: B.o[i], high: B.h[i], low: B.l[i], close: B.c[i] })));
+  adxS.setData(B.t.map((t, i) => ({ time: L(t), value: (B.v && B.v[i]) || 0, color: B.c[i] >= B.o[i] ? 'rgba(38,166,154,0.6)' : 'rgba(239,83,80,0.6)' })));
   drawCamel();
 }
 // TurtleTVUHV: Zee's camel humps (his Turtle Trader Desk indicator) - one rounded arch per hump, green = it ended higher than it started
@@ -97,7 +103,7 @@ async function drawCamel() {
   const cu = typeof CUR !== 'undefined' && CUR ? CUR : {}, key = `${cu.InpDetCamPiv || ''}|${cu.InpDetCamConfirm || ''}|${cu.InpDetCamBoth || ''}`;
   if (!CAMEL || CAMEL_KEY !== key) { try { CAMEL = await api(`/api/uhv_camel?ds=year1&piv=${encodeURIComponent(cu.InpDetCamPiv || '')}&confirm=${encodeURIComponent(cu.InpDetCamConfirm || '')}&both=${encodeURIComponent(cu.InpDetCamBoth || '')}`); CAMEL_KEY = key; } catch (e) { return; } }
   if (!camS) camS = chart.addSeries(LW.LineSeries, { lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, lineType: 2 });
-  camS.setData(CAMEL.pts.map(([t, v, c]) => ({ time: t + TZ, value: v, color: c })));
+  camS.setData(CAMEL.pts.map(([t, v, c]) => ({ time: L(t), value: v, color: c })));
 }
 // TurtleTVUHV: Zee's UHV Diamond setups (ZeeUHV_Diamond v1.27 rules, PrimeXBT tick volume) - one arrow on the breakout candle
 // (the setup fires at the close of that candle), green below for a buy, red above for a sell; a star = the EA v1.27 itself would take it,
@@ -109,7 +115,7 @@ async function drawUhv() {
   const res = {}; ((UHVT && UHVT.trades) || []).forEach((r) => { res[r.t] = r; });
   const mk = UHV.setups.map((s) => { const r = res[s.t], won = r && r.pips > 0;      // the arrow's colour = the round's result (green won, red lost)
     const tag = s.royal ? '★ ROYAL ' : s.ea ? '★ EA ' : '';
-    return { time: s.t - 60 + TZ, position: s.side > 0 ? 'belowBar' : 'aboveBar', shape: s.side > 0 ? 'arrowUp' : 'arrowDown', size: s.ea ? 3 : 2,
+    return { time: L(s.t - 60), position: s.side > 0 ? 'belowBar' : 'aboveBar', shape: s.side > 0 ? 'arrowUp' : 'arrowDown', size: s.ea ? 3 : 2,
       color: !r ? '#9e9e9e' : won ? '#00e676' : '#ff1744',
       text: tag + (s.side > 0 ? 'BUY ' : 'SELL ') + (r ? (won ? '✓ +' : '✗ ') + r.pips.toFixed(1) : '') }; });
   if (UHVM) UHVM.setMarkers(mk); else UHVM = LW.createSeriesMarkers(candles, mk);
@@ -132,7 +138,7 @@ function pUhvOverview() {
   const tr = rows.map(([name, a]) => { const s = uhvStats(a); return `<tr><td>${name}</td><td>${s.n}</td><td>${s.wins}</td><td><b>${s.wr.toFixed(1)}%</b></td>
     <td style="color:${c(s.wr - rnd.wr)}">${a === R ? '—' : (s.wr - rnd.wr >= 0 ? '+' : '') + (s.wr - rnd.wr).toFixed(1)}</td><td style="color:${c(s.usd)}">${usd(s.usd)}</td>
     <td style="color:${c(s.per)}">${(s.per * 100 >= 0 ? '+' : '−') + Math.abs(s.per * 100).toFixed(1)}¢</td><td>${s.aw.toFixed(2)} / ${s.al.toFixed(2)}</td></tr>`; }).join('');
-  const mon = {}; T.filter((r) => r.game).forEach((r) => { const k = new Date((r.t_in + TZ) * 1000).toISOString().slice(0, 7); (mon[k] = mon[k] || []).push(r); });
+  const mon = {}; T.filter((r) => r.game).forEach((r) => { const k = new Date((L(r.t_in)) * 1000).toISOString().slice(0, 7); (mon[k] = mon[k] || []).push(r); });
   const mrows = Object.keys(mon).sort().map((k) => { const s = uhvStats(mon[k]); return `<tr><td>${k}</td><td>${s.n}</td><td>${s.wr.toFixed(1)}%</td><td style="color:${c(s.usd)}">${usd(s.usd)}</td></tr>`; }).join('');
   return `<p class="note">Zee's UHV Diamond (ZeeUHV_Diamond v1.27 rules, OANDA off = PrimeXBT tick volume) · every setup played as one game round on
     <b>PrimeXBT's real ticks</b> (Mar 6 – Nov 4 2026): entry ${UHVT.latency_s}s after the breakout candle closes (buy at the ask, sell at the bid),
@@ -147,8 +153,8 @@ function pUhvOverview() {
 }
 function drawEmas() {
   if (!TT || !TT.ef) return;
-  emaF.setData(BARS.t.map((t, i) => ({ time: t + TZ, value: TT.ef[i] })));
-  emaS.setData(BARS.t.map((t, i) => ({ time: t + TZ, value: TT.es[i] })));
+  emaF.setData(BARS.t.map((t, i) => ({ time: L(t), value: TT.ef[i] })));
+  emaS.setData(BARS.t.map((t, i) => ({ time: L(t), value: TT.es[i] })));
   if (adxLine) { adxS.removePriceLine(adxLine); adxLine = null; }   // TurtleTVUHV: no ADX line on the volume pane
 }
 
@@ -324,7 +330,7 @@ function evText(e, who) {
 }
 function legend(i) {
   const B = BARS, col = B.c[i] >= B.o[i] ? C.up : C.down, v = (x) => `<b style="color:${col}">${Number(x).toFixed(5)}</b>`;
-  let h = `<div><span class="k">${fullFmt(B.t[i] + TZ)}</span> &nbsp;O ${v(B.o[i])} H ${v(B.h[i])} L ${v(B.l[i])} C ${v(B.c[i])}</div>`;
+  let h = `<div><span class="k">${fullFmt(L(B.t[i]))}</span> &nbsp;O ${v(B.o[i])} H ${v(B.h[i])} L ${v(B.l[i])} C ${v(B.c[i])}</div>`;
   if (TT) h += `<div><span style="color:${C.adx}">ADX ${f2(B.adx[i])}</span> &nbsp;<span class="k">ATR ${(+B.atr[i]).toFixed(5)}</span></div>`;   // TurtleTVUHV: Saad's EMAs removed (irrelevant to UHV)
   for (const e of (TT && TT.EVB.get(i)) || []) h += `<div class="ev">${evText(e, '')}</div>`;
   if (MT && MT.matches) for (const e of MT.EVB.get(i) || []) if (e.type === 'skip') h += `<div class="ev">${evText(e, '')}</div>`;
@@ -333,21 +339,21 @@ function legend(i) {
 }
 // ---------- ask Claude about one trade ----------
 function tradeContext(t) {
-  const B = BARS, a = Math.max(0, t.biIn - 60), b = Math.min(B.t.length - 1, t.biOut + 10), P = (i) => fullFmt(B.t[i] + TZ);
+  const B = BARS, a = Math.max(0, t.biIn - 60), b = Math.min(B.t.length - 1, t.biOut + 10), P = (i) => fullFmt(L(B.t[i]));
   const candles = []; for (let i = a; i <= b; i++) candles.push([P(i), +f2(B.o[i]), +f2(B.h[i]), +f2(B.l[i]), +f2(B.c[i]), TT.ef ? +f2(TT.ef[i]) : null, TT.es ? +f2(TT.es[i]) : null, +f1(B.adx[i]), +f2(B.atr[i]), i === t.biIn ? 'ENTRY' : i === t.biOut ? 'EXIT' : '']);
   const evs = []; for (let i = a; i <= b; i++) for (const e of TT.EVB.get(i) || []) evs.push({ at: P(i), type: e.type, side: e.side, price: e.price, sl: e.sl, v1: e.v1, v2: e.v2, text: e.text, num: e.num });
   let setup = null; for (let i = t.biIn; i >= Math.max(0, t.biIn - 8) && !setup; i--) for (const e of TT.EVB.get(i) || []) if (e.type === 'setup' && e.side === t.side) { setup = { at: P(i), kind: KIND(Math.round(e.v2), e.side), high: B.h[i], low: B.l[i], open: B.o[i], close: B.c[i], break_level: e.v1 }; break; }
   const same = (f) => { const s = TT.TR.filter(f), w = s.filter((x) => x.pnl > 0).length; return { trades: s.length, win_rate: s.length ? Math.round(100 * w / s.length) + '%' : '-', net: Math.round(s.reduce((q, x) => q + x.pnl, 0)) }; };
   const changed = {}; for (const k in CUR) if (DFL[k] !== undefined && String(CUR[k]) !== String(DFL[k])) changed[k] = CUR[k];
   return { trade: { num: t.num, side: t.side > 0 ? 'BUY' : 'SELL', entry_time: P(t.biIn), entry: t.en, stop: t.sl, exit_time: P(t.biOut), exit: t.ex, result_usd: Math.round(t.pnl), why_closed: t.why, entry_note: t.info, range_box: box(t.bucket) },
-    setup_candle: setup, candles_columns: ['time PKT', 'open', 'high', 'low', 'close', `EMA ${CUR.InpEmaFast}`, `EMA ${CUR.InpEmaSlow}`, 'ADX', 'ATR', 'mark'], candles, decisions: evs,
+    setup_candle: setup, candles_columns: ['time (' + tzName() + ')', 'open', 'high', 'low', 'close', `EMA ${CUR.InpEmaFast}`, `EMA ${CUR.InpEmaSlow}`, 'ADX', 'ATR', 'mark'], candles, decisions: evs,
     same_side_whole_data: same((x) => x.side === t.side), same_side_same_box: same((x) => x.side === t.side && Math.round(x.bucket) === Math.round(t.bucket)),
     data: SRC.ds, rules: SRC.mode, settings_changed_from_defaults: changed, key_settings: Object.fromEntries(['InpEmaFast', 'InpEmaSlow', 'InpAdxMin', 'InpSlAtrMult', 'InpMaxRiskUsd', 'InpBreakPips', 'InpBreakBars', 'InpExitMode', 'InpLots'].map((k) => [k, CUR[k]])) };
 }
 function askHtml(t, busy) {
   const n = NOTESD[tKey(t)] || [];
   return `<div class="row" style="justify-content:space-between;align-items:center"><b>💬 Ask Claude about ${t.side > 0 ? 'BUY' : 'SELL'} #${t.num}</b><button id="tAskX">✕</button></div>
-    <div class="k">${fullFmt(t.tIn + TZ)} · ${f2(t.en)} → ${f2(t.ex)} · <span class="${cls(t.pnl)}">${money(t.pnl)}</span> · ${esc(t.why || '')}</div>
+    <div class="k">${fullFmt(L(t.tIn))} · ${f2(t.en)} → ${f2(t.ex)} · <span class="${cls(t.pnl)}">${money(t.pnl)}</span> · ${esc(t.why || '')}</div>
     <textarea id="tAskQ" placeholder="e.g. Why did this lose? Was the setup clean? What should the EA have seen?" ${busy ? 'disabled' : ''}></textarea>
     <div class="row" style="gap:8px;align-items:center"><button id="tAskGo" class="primary" ${busy ? 'disabled' : ''}>${busy ? '⏳ Claude is inspecting this trade…' : 'Send to Claude'}</button><span class="k">Claude sees the trade, 60 candles before it, EMAs, ADX, ATR and the EA's decisions.</span></div>
     ${n.map((x, i) => [x, i]).reverse().map(([x, i]) => `<div class="qa"><b>You:</b> ${esc(x.q)}\n<b>Claude</b> <span class="k">${esc(x.at)}</span>: ${esc(x.a)}</div>` + hypHtml(t, x, i)).join('')}`;
@@ -462,7 +468,7 @@ function stats(list) {
   return { n, w, net: gw + gl, pf: gl < 0 ? (gw / -gl).toFixed(2) : n ? '∞' : '–', aw: w ? gw / w : 0, al: n - w ? gl / (n - w) : 0, worst: n ? Math.min(...list.map((t) => t.pnl)) : 0, dd };
 }
 function groupBy(list, key) { const m = new Map(); for (const t of list) { const k = key(t); if (!m.has(k)) m.set(k, []); m.get(k).push(t); } return m; }
-const ym = (t) => { const d = new Date((t + TZ) * 1000); return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`; };
+const ym = (t) => { const d = new Date((L(t)) * 1000); return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`; };
 const table = (head, rows, foot) => `<table><tr>${head.map((x) => `<th>${x}</th>`).join('')}</tr>${rows.join('')}${foot || ''}</table>`;
 const card = (l, v, c = '') => `<div class="card"><div class="l">${l}</div><div class="v ${c}">${v}</div></div>`;
 const half = (list, a) => list.filter((t) => (a ? t.tIn < TRAIN_END : t.tIn >= TRAIN_END));
@@ -531,7 +537,7 @@ function drawEquity(D) {
   const s = c.addSeries(LW.BaselineSeries, { baseValue: { type: 'price', price: 0 }, lineWidth: 2, priceLineVisible: false });
   const pts = []; let cum = 0;
   for (const t of [...D.TR].sort((a, b) => a.tOut - b.tOut)) {
-    cum += t.pnl; const time = t.tOut + TZ;
+    cum += t.pnl; const time = L(t.tOut);
     if (pts.length && pts[pts.length - 1].time >= time) pts[pts.length - 1].value = cum; else pts.push({ time, value: cum });
   }
   s.setData(pts); c.timeScale().fitContent();
@@ -550,17 +556,17 @@ function pMonths(D) {
       (o ? `<td class="k">${pct(so.w, so.n)}</td>` : '') + '</tr>';
   });
   const s = stats(D.TR), so = o ? stats(o.TR) : null;
-  return `<p class="note">By the month a trade closed (${TZ ? 'Pakistan time' : 'UTC'}). Click a month to see it on the chart.</p>` +
+  return `<p class="note">By the month a trade closed (${tzName()}). Click a month to see it on the chart.</p>` +
     table(['Month', 'Trades', 'Wins', 'Win rate', 'Net', 'PF', 'Stood aside'].concat(o ? [D.kind === 'tt' ? 'MT5 win rate' : 'Turtle TV win rate'] : []), rows,
       `<tr class="tot"><td>Total</td><td>${s.n}</td><td>${s.w}</td><td>${pct(s.w, s.n)}</td><td class="${cls(s.net)}">${money(s.net)}</td><td>${s.pf}</td><td>${D.GH.length}</td>${o ? `<td>${pct(so.w, so.n)}</td>` : ''}</tr>`);
 }
 function pWeekdays(D) {
-  const g = groupBy(D.TR, (t) => new Date((t.tIn + TZ) * 1000).getUTCDay());
+  const g = groupBy(D.TR, (t) => new Date((L(t.tIn)) * 1000).getUTCDay());
   const rows = [1, 2, 3, 4, 5, 6, 0].filter((d) => g.has(d)).map((d) => {
     const s = stats(g.get(d));
     return `<tr><td>${DOW[d]}</td><td>${s.n}</td><td>${s.w}</td><td>${pct(s.w, s.n)}</td><td class="${cls(s.net)}">${money(s.net)}</td><td>${s.pf}</td><td>${money(s.net / s.n)}</td></tr>`;
   });
-  return `<p class="note">By the weekday a trade opened (${TZ ? 'Pakistan time' : 'UTC'}).</p>` + table(['Day', 'Trades', 'Wins', 'Win rate', 'Net', 'PF', 'Per trade'], rows);
+  return `<p class="note">By the weekday a trade opened (${tzName()}).</p>` + table(['Day', 'Trades', 'Wins', 'Win rate', 'Net', 'PF', 'Per trade'], rows);
 }
 // Zee 2026-11-02 (Range boxes): "add these as checkboxes ... the filters that you found that can cut losers ... we can just check a box on any
 // setting to cut its losers". Each box = one of B's (2026-10-30 23-08-23) filter groups with B's exact values; ticking it writes those inputs into the
@@ -1230,7 +1236,7 @@ async function setSource() {
   }
   await runSim();
   if (keep) try { chart.timeScale().setVisibleRange(keep); } catch (e) { /* outside the other candles */ }
-  if (ds === 'tv' && BARS.ticks_until) toast(`TradingView's candles: Aug 3 → Oct 19. Inside them the Blueberry 1-minute candles until ${fullFmt(BARS.ticks_until + TZ)}, ` +
+  if (ds === 'tv' && BARS.ticks_until) toast(`TradingView's candles: Aug 3 → Oct 19. Inside them the Blueberry 1-minute candles until ${fullFmt(L(BARS.ticks_until))}, ` +
     'after that one step per candle. "TradingView\'s way" reproduces the chart\'s panel; "the chart\'s rules" shows what it would score with 1-minute data everywhere.', 12000);
 }
 $('#srcDs').onchange = setSource;
@@ -1330,14 +1336,14 @@ function askContext() {
   const n = BARS.t.length, vr = chart.timeScale().getVisibleLogicalRange();
   const a = Math.max(0, Math.floor(vr ? vr.from : n - 80)), b = Math.min(n - 1, Math.ceil(vr ? vr.to : n - 1));
   const step = Math.max(1, Math.ceil((b - a + 1) / 150)), cs = [];
-  for (let i = a; i <= b; i += step) cs.push({ time: fullFmt(BARS.t[i] + TZ), o: BARS.o[i], h: BARS.h[i], l: BARS.l[i], c: BARS.c[i], ema_fast: +f2(TT.ef[i]), ema_slow: +f2(TT.es[i]), adx: BARS.adx[i] });
+  for (let i = a; i <= b; i += step) cs.push({ time: fullFmt(L(BARS.t[i])), o: BARS.o[i], h: BARS.h[i], l: BARS.l[i], c: BARS.c[i], ema_fast: +f2(TT.ef[i]), ema_slow: +f2(TT.es[i]), adx: BARS.adx[i] });
   const tview = (D) => D.TR.filter((t) => t.biOut >= a && t.biIn <= b).map((t) => ({ num: t.num, side: t.side > 0 ? 'BUY' : 'SELL', entry: dt(t.tIn), entry_price: t.en, stop: t.sl,
     exit: dt(t.tOut), exit_price: t.ex, net: Math.round(t.pnl), why_closed: t.why, range_box: box(t.bucket) }));
   const sum = (D) => { const s = stats(D.TR), x = stats(half(D.TR, true)), y = stats(half(D.TR, false));
     return { trades: s.n, win_rate: pct(s.w, s.n), net: Math.round(s.net), pf: s.pf, max_dd_closed: Math.round(s.dd), jan_jun: { net: Math.round(x.net), wr: pct(x.w, x.n), trades: x.n },
       jul_oct: { net: Math.round(y.net), wr: pct(y.w, y.n), trades: y.n }, stood_aside: D.GH.length, months: monthRows(D).map((m) => ({ month: m.month, trades: m.n, wr: pct(m.w, m.n), net: Math.round(m.net) })) }; };
   return {
-    time_zone: TZ ? 'Pakistan time (UTC+5)' : 'UTC', chart_view: `${fullFmt(BARS.t[a] + TZ)} to ${fullFmt(BARS.t[b] + TZ)}`,
+    time_zone: tzName(), chart_view: `${fullFmt(L(BARS.t[a]))} to ${fullFmt(L(BARS.t[b]))}`,
     settings_changed_from_v127: diffDfl(CUR), all_settings: CUR,
     turtle_tv_tester: { ...sum(TT), skip_reasons: TT.stats }, trades_in_view: tview(TT),
     mt5: MT ? { same_settings_as_screen: MT.matches, run: MT.run.label, delay: MT.run.delay, report_net: MT.run.report.net, report_pf: MT.run.report.pf, ...sum(MT) } : null,
@@ -1571,7 +1577,7 @@ function savedKey(s, c, dsName) {
   if (c === 13) return num(s.saved_at);                         // Zee 2026-11-14: "sort by date -> newest settings first"
   return null;
 }
-const savedDate = (t) => (t ? new Date((t + 5 * 3600) * 1000).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'UTC' }).replace(',', '') : '');   // Pakistani time
+const savedDate = (t) => (t ? new Date(L(t) * 1000).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'UTC' }).replace(',', '') : '');   // Pakistani time
 function savedOrder(dsName) {
   const idx = SAVEDS.map((_, i) => i);
   if (!SAVED_SORT) return idx;
@@ -1606,7 +1612,7 @@ function renderSaved() {
       return `<tr><td style="text-align:left;max-width:380px;overflow:hidden;text-overflow:ellipsis" title="${esc(s.name)}">${esc(s.name)}${typeof rsBadge === 'function' ? rsBadge(s) : ''}</td><td>${esc(dsName[s.ds] || s.ds || '')}</td><td>${r.n ?? ''}</td><td>${perSpan(s, 'days', 1)}</td><td>${perSpan(s, 'hours', 2)}</td><td>${wrCell(r)}</td>${mtWrCell(s)}<td class="${cls(r.net || 0)}">${r.net != null ? money(r.net) : ''}</td><td>${r.pf ?? ''}</td>` +
         savedChangesCell(s, i) +
         candidateLine(s, exportRun, progressRun ? EXPORT_PROGRESS : null) +
-        `<td title="when this setting was last saved, Pakistani time">${savedDate(s.saved_at)}</td>` +
+        `<td title="when this setting was last saved, in the chart's time zone">${savedDate(s.saved_at)}</td>` +
         `<td><button data-load="${i}">Load</button> <button data-del="${i}">Delete</button> ` +
         (primName() === s.name ? `<button data-unprim="1" class="dexbtn sm" title="loads on every startup - click to stop">⭐ Primary (default on startup)</button>`
           : `<button data-prim="${i}">Make Primary: Set as Default on Startup</button>`) + ` <button data-watch="${i}">Watch MT5 result</button> ${eaButton} <button data-deploy-ea="${esc(s.name)}" class="dexbtn sm" title="compile this setting into an EA and copy it to the server set on the Deploy tab" ${typeof DEP !== 'undefined' && DEP.st && DEP.st.running ? 'disabled' : ''}>🚀 Deploy EA to Server</button>${typeof depStatusLine === 'function' ? depStatusLine(s.name) : ''}</td></tr>`; }))
@@ -1821,12 +1827,12 @@ $('#btnDel').onclick = async () => {
   show[k] = e.target.checked;
   if (k === 'setups' && show.setups) scheduleSim(0); else redraw();          // setups are fetched only when shown
 }));
-$('#tz').onchange = (e) => { TZ = +e.target.value; const r = chart.timeScale().getVisibleLogicalRange(); drawBars(); drawEmas(); renderAll(); if (r) chart.timeScale().setVisibleLogicalRange(r); };
+$('#tz').onchange = (e) => { TZ = e.target.value; const r = chart.timeScale().getVisibleLogicalRange(); drawBars(); drawEmas(); renderAll(); if (r) chart.timeScale().setVisibleLogicalRange(r); };
 $('#jump').onkeydown = (e) => {
   if (e.key !== 'Enter' || !BARS) return;
   const d = Date.parse(e.target.value.trim().replace(/\./g, '-') + 'T00:00:00Z');
   if (isNaN(d)) return toast('Type a date like 2026-03-31');
-  const i = barIdx(d / 1000 - TZ);
+  const i = barIdx(U(d / 1000));
   chart.timeScale().setVisibleLogicalRange({ from: i - 20, to: i + 120 });
 };
 document.querySelectorAll('nav[data-sec]').forEach((nav) => (nav.onclick = async (e) => {
@@ -1865,7 +1871,7 @@ document.addEventListener('click', async (e) => {
   }
   if (tr && tr.dataset.month) {
     const [y, m] = tr.dataset.month.split('-').map(Number);
-    chart.timeScale().setVisibleLogicalRange({ from: barIdx(Date.UTC(y, m - 1, 1) / 1000 - TZ), to: barIdx(Date.UTC(y, m, 1) / 1000 - TZ) });
+    chart.timeScale().setVisibleLogicalRange({ from: barIdx(U(Date.UTC(y, m - 1, 1) / 1000)), to: barIdx(U(Date.UTC(y, m, 1) / 1000)) });
   }
   if (e.target.id === 'oGo') {
     const started = await api('/api/optimize', { start: CUR, objective: $('#oObj').value, boxes: $('#oBox').checked, keep: $('#oKeep').checked, ds: SRC.ds === 'tv' ? 'year' : SRC.ds });

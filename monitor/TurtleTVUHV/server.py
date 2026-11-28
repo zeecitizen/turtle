@@ -1490,7 +1490,7 @@ How the EA trades: a pin bar / hammer / shooting star / marubozu touching the fa
 InpBreakPips within InpBreakBars candles enters; stop = InpSlAtrMult x ATR(14), skipped if over InpMaxRiskUsd; ADX >= InpAdxMin; exit = the nearer EMA
 beyond the entry (InpExitMode 1). You may read files in the repo (mt5/Saad_strategy_15min.mq5 is the EA, LAWS.md is Zee's own rulebook - read it, never
 edit anything). Inspect the candles yourself: the trend, where price sat between the EMAs, the setup candle's shape, the volatility, what happened
-after the entry, and what a skilled discretionary trader would have seen. Be concrete: name candles by Pakistan time (12-hour), quote prices.
+after the entry, and what a skilled discretionary trader would have seen. Be concrete: name candles in the time zone the data states (12-hour), quote prices.
 House rule: an idea from one trade is a hypothesis; only MT5's Strategy Tester promotes it. Answer in English, short and direct: first a 1-2 sentence
 verdict (it is shown ON the chart above the label), then a blank line, then the detail."""
 
@@ -1824,7 +1824,7 @@ compare Jan - Jun with Jul - Oct; a change that helps only one half is suspect, 
 trades at a fixed stop / target over wider stops. The Turtle TV Tester is optimistic for tight stops (it cannot know the order inside a 1-minute candle).
 
 Answer Zee directly and concretely: what you see on the chart (name dates / trades), what the numbers say, and the 2-4 setting changes (exact input
-names and values) you would test next and why, with the risk of each. English, short paragraphs or bullets, times in Pakistan time (12-hour)."""
+names and values) you would test next and why, with the risk of each. English, short paragraphs or bullets, times in the time zone the data states (12-hour)."""
 
 
 def ask_claude(body):

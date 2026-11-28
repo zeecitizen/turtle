@@ -26,13 +26,13 @@ var DL_DETS = [['ranging', '📦', 'Ranging market'], ['sr', '🧱', 'Support / 
 var DL_COL = { ranging: '#f5c542', sr: '#e06c75', trend: '#61afef', choppy: '#56b6c2' };
 
 // ---------- helpers ----------
-function dlPk(t) {                                              // Zee's convention: Pakistani time, 12-hour with AM/PM
-  const d = new Date((t + 5 * 3600) * 1000); let h = d.getUTCHours(); const m = d.getUTCMinutes(), ap = h >= 12 ? 'PM' : 'AM'; h = h % 12 || 12;
+function dlPk(t) {                                              // the chart's time zone (Munich since 2026-11-29), 12-hour with AM/PM
+  const d = new Date(L(t) * 1000); let h = d.getUTCHours(); const m = d.getUTCMinutes(), ap = h >= 12 ? 'PM' : 'AM'; h = h % 12 || 12;
   const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  return `${d.getUTCDate()} ${MON[d.getUTCMonth()]} ${h}:${String(m).padStart(2, '0')} ${ap} PKT`;
+  return `${d.getUTCDate()} ${MON[d.getUTCMonth()]} ${h}:${String(m).padStart(2, '0')} ${ap} ${tzShort()}`;
 }
-function dlHm(t) { const d = new Date((t + 5 * 3600) * 1000); const h = d.getUTCHours(); return `${h % 12 || 12}:${String(d.getUTCMinutes()).padStart(2, '0')}${h >= 12 ? 'p' : 'a'}`; }
-function dlDay(t) { const d = new Date((t + 5 * 3600) * 1000); const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']; return `${d.getUTCDate()} ${MON[d.getUTCMonth()]}`; }
+function dlHm(t) { const d = new Date(L(t) * 1000); const h = d.getUTCHours(); return `${h % 12 || 12}:${String(d.getUTCMinutes()).padStart(2, '0')}${h >= 12 ? 'p' : 'a'}`; }
+function dlDay(t) { const d = new Date(L(t) * 1000); const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']; return `${d.getUTCDate()} ${MON[d.getUTCMonth()]}`; }
 function dlTitle(det) { const x = DL_DETS.find((d) => d[0] === det); return x ? x[2] : det; }
 function dlEmoji(det) { const x = DL_DETS.find((d) => d[0] === det); return x ? x[1] : ''; }
 function dlFmt(v) { const n = parseFloat(v); if (!isFinite(n)) return String(v); return String(+n.toFixed(4)); }
@@ -728,7 +728,7 @@ function dlDraw(cv, it, vd) {
     x.globalAlpha = i >= nb ? 0.2 : 0.6; x.fillRect(c - PL * 0.35, H - bottom - vv, PL * 0.7, vv); x.globalAlpha = 1;
     if (i % 20 === 0) { x.fillStyle = '#7d8696'; x.fillText((i === 0 && dlDay(b.t[0]) !== dlDay(b.t[n - 1]) ? dlDay(b.t[0]) + ' ' : '') + dlHm(b.t[i]), c - 14, H - 4); }
   }
-  x.fillStyle = '#7d8696'; x.fillText('PKT', W - RW + 6, H - 4);
+  x.fillStyle = '#7d8696'; x.fillText(tzShort(), W - RW + 6, H - 4);
   x.fillText('ticks', 4, H - bottom - vh + 10);
   // the verdict in the corner, then the entry arrow's text: they take their places first, the detector's drawing goes around them
   if (vd) label(vd.fires ? `${dlEmoji(DL.det)} FIRES` : `${dlEmoji(DL.det)} silent`, 6, 16, vd.fires ? '#ff5252' : '#8b8f98', 'left', 'bold 12px sans-serif');
