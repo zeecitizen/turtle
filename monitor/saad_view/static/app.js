@@ -1317,8 +1317,7 @@ async function poll() {
 // ---------- TradingView ----------
 async function takeTv(quiet) {
   const r = await api('/api/tv');
-  if (r.error) { $('#tvDot').className = 'dot bad'; if (!quiet) toast('⚠ TradingView: ' + esc(r.error)); return; }
-  $('#tvDot').className = 'dot ok'; $('#tvDot').title = `TradingView ${r.symbol} · read at ${r.at}`;
+  if (r.error) { if (!quiet) toast('⚠ TradingView: ' + esc(r.error)); return; }
   const key = JSON.stringify(r.sets);
   if (quiet && key === tvKey) return;
   tvKey = key;
@@ -1326,8 +1325,66 @@ async function takeTv(quiet) {
   markForm(); scheduleSim(0);
   if (!quiet || (r.notes || []).length) toast(`TradingView's settings are on the chart (${r.symbol}).` + (r.notes || []).map((n) => `<div class="warn">⚠ ${esc(n)}</div>`).join(''));
 }
-$('#btnTake').onclick = () => takeTv(false);
-(function follow() { setTimeout(async () => { if ($('#tFollow').checked) { try { await takeTv(true); } catch (e) { /* TradingView closed */ } } follow(); }, 4000); })();
+// ---------- "Update chart to latest ticks" (Zee 2026-12-10, replaces "take TradingView settings"): server.py starts update_chart.py, which asks
+// Blueberry MT5 for the newer candles and ticks, stops Turtle TV, appends them and starts it again. The page shows its progress all the way
+// (also while the server is restarting) and reloads with the new data.
+async function updStatus() {
+  const r = await fetch('/api/update_status', { cache: 'no-store' });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.json();
+}
+function updBox(title, sub, cls) {
+  const ov = $('#applyOverlay');
+  ov.className = cls || ''; ov.hidden = false;
+  $('#applyTtl').textContent = title; $('#applySub').textContent = sub;
+  $('#applyErr').hidden = cls !== 'failed'; $('#applyClose').hidden = cls !== 'failed';
+}
+async function updateChart() {
+  if (!$('#applyOverlay').hidden) return;                            // something is already running
+  const t0 = Date.now(), secs = () => `${Math.round((Date.now() - t0) / 1000)} s`;
+  updBox('⟳ Updating the chart to the latest ticks', 'starting…');
+  let r;
+  try { r = await api('/api/update_chart', {}); } catch (e) { r = { ok: false, error: String(e.message || e) }; }
+  if (!r || r.ok === false) { updBox('⚠ The update did not start', '', 'failed'); $('#applyErr').textContent = (r && r.error) || 'no answer from Turtle TV'; return; }
+  let down = 0, last = null;
+  while (true) {
+    await new Promise((res) => setTimeout(res, 1500));
+    let s;
+    try { s = await updStatus(); down = 0; } catch (e) {               // Turtle TV is restarting with the new data
+      down++;
+      updBox('⟳ Updating the chart to the latest ticks', `Blueberry's ticks are in · adding them to the chart data and restarting Turtle TV (backup first, the old data is checked unchanged)… · ${secs()}`);
+      if (down > 200) { updBox('⚠ Turtle TV did not come back', '', 'failed'); $('#applyErr').textContent = 'Start it again: double-click monitor\\saad_view\\start_turtle_tv.bat, then reload this page.'; return; }
+      continue;
+    }
+    last = s;
+    if (s.state === 'running' || s.state === 'idle') { updBox('⟳ Updating the chart to the latest ticks', `${s.msg || 'starting…'} · ${secs()}`); continue; }
+    if (s.state === 'uptodate') { updBox('✓ Already up to date', s.msg, 'ok'); await new Promise((res) => setTimeout(res, 2500)); $('#applyOverlay').hidden = true; $('#applyOverlay').className = ''; return; }
+    if (s.state === 'done') {
+      updBox('✓ Chart updated', `${s.msg} Reloading the page…`, 'ok');
+      await new Promise((res) => setTimeout(res, 2000));
+      location.reload();
+      return;
+    }
+    updBox('⚠ The update failed', `after ${secs()}`, 'failed'); $('#applyErr').textContent = s.msg || 'unknown error'; return;
+  }
+}
+$('#btnUpdate').onclick = updateChart;
+$('#applyClose').onclick = () => { $('#applyOverlay').hidden = true; $('#applyOverlay').className = ''; };
+(async () => {                                                        // a reload in the middle of an update picks the progress up again
+  try { const s = await updStatus(); if (s.state === 'running') { $('#applyOverlay').hidden = true; setTimeout(() => resumeUpdate(), 500); } } catch (e) { /* no update */ }
+})();
+async function resumeUpdate() {
+  const t0 = Date.now();
+  updBox('⟳ Updating the chart to the latest ticks', 'picking up the running update…');
+  while (true) {
+    await new Promise((res) => setTimeout(res, 1500));
+    let s; try { s = await updStatus(); } catch (e) { continue; }
+    if (s.state === 'running') { updBox('⟳ Updating the chart to the latest ticks', `${s.msg} · ${Math.round((Date.now() - t0) / 1000)} s`); continue; }
+    if (s.state === 'done') { updBox('✓ Chart updated', `${s.msg} Reloading the page…`, 'ok'); await new Promise((res) => setTimeout(res, 2000)); location.reload(); return; }
+    if (s.state === 'error') { updBox('⚠ The update failed', '', 'failed'); $('#applyErr').textContent = s.msg; return; }
+    $('#applyOverlay').hidden = true; return;
+  }
+}
 
 // ---------- Ask Claude: the chart picture + the data behind it ----------
 function askContext() {
@@ -1852,16 +1909,6 @@ document.addEventListener('click', async (e) => {
   if (h.get('ask') === '1') document.body.classList.add('ask-open');
   poll();
 
-  (async () => {
-    try {
-      const tv = await Promise.race([api('/api/tv'), new Promise((_, rej) => setTimeout(() => rej(new Error('slow')), 15000))]);
-      if (!PRIM && !settingsTouched && tv && tv.sets) {
-        CUR = { ...DFL, ...tv.sets }; tvKey = JSON.stringify(tv.sets);
-        $('#tvDot').className = 'dot ok'; $('#tvDot').title = `TradingView ${tv.symbol} · read at ${tv.at}`; markForm();
-        scheduleSim(0);
-      }
-    } catch (e) { /* TradingView not open: use the defaults or primary save */ }
-  })();
 
   setStatus('loading the candles…', 'busy');
   const simTask = runSim();

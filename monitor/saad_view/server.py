@@ -2297,6 +2297,44 @@ def _gz(b):
     return g
 
 
+# ---------- "Update chart to latest ticks" (Zee 2026-12-10): update_chart.py runs on its own (it stops and restarts this server) ----------
+UPDATE_STATUS = HERE / "simdata" / "update_status.json"
+
+
+def _pid_alive(pid):
+    if not pid:
+        return False
+    r = subprocess.run(["tasklist", "/FI", f"PID eq {int(pid)}", "/NH"], capture_output=True, text=True, creationflags=0x08000000).stdout
+    return str(int(pid)) in r
+
+
+def update_status():
+    try:
+        d = json.loads(UPDATE_STATUS.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {"state": "idle"}
+    if d.get("state") == "running" and not _pid_alive(d.get("pid")):
+        d["state"], d["msg"] = "error", "The updater stopped unexpectedly: " + str(d.get("msg") or "")
+    d["age"] = round(time.time() - float(d.get("at") or 0))
+    return d
+
+
+def start_update():
+    d = update_status()
+    if d.get("state") == "running":
+        return {"ok": True, "already": True}
+    UPDATE_STATUS.unlink(missing_ok=True)
+    args = [sys.executable, str(HERE / "update_chart.py"), "--server-pid", str(os.getpid())]
+    for flags in (0x00000008 | 0x00000200 | 0x01000000, 0x00000008 | 0x00000200):   # detached, own group, out of this server's job if allowed
+        try:
+            subprocess.Popen(args, cwd=str(HERE.parents[1]), creationflags=flags, close_fds=True,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+            return {"ok": True}
+        except OSError:
+            continue
+    return {"ok": False, "error": "could not start update_chart.py"}
+
+
 def sim_result_cached(inputs, ema, setups, ds, mode, lab, prune):
     key = hashlib.sha1(json.dumps([inputs, ema, setups, ds, mode, lab, prune, _engine_stamp()], sort_keys=True, default=str).encode()).hexdigest()
     b = _SIM_MEM.get(key)
@@ -2554,6 +2592,8 @@ class H(BaseHTTPRequestHandler):
         if u.path == "/api/research_log":
             r = research_log((q.get("id") or [""])[0])
             return self.send(404 if r.get("error") else 200, r)
+        if u.path == "/api/update_status":                 # "Update chart to latest ticks": the updater's progress (update_chart.py)
+            return self.send(200, update_status())
         if u.path == "/api/status":
             s = dict(STATE)
             s["elapsed"] = round(time.time() - s["started"]) if s.get("started") and s.get("busy") else None
@@ -2568,6 +2608,8 @@ class H(BaseHTTPRequestHandler):
         n = int(self.headers.get("Content-Length") or 0)
         body = json.loads(self.rfile.read(n) or b"{}")
         try:
+            if u.path == "/api/update_chart":
+                return self.send(200, start_update())
             if u.path == "/api/run":
                 rid, err = start_run(body)
                 return self.send(409 if err else 200, {"error": err} if err else {"id": rid})

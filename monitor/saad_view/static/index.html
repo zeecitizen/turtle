@@ -66,6 +66,10 @@
   #applyOverlay[hidden] { display: none; }
   #applyOverlay .box { background: var(--bg); border: 1px solid #2962ff; border-radius: 10px; padding: 26px 34px; width: min(560px, 90vw); text-align: center; box-shadow: 0 0 40px rgba(41,98,255,.35); }
   #applyOverlay .ttl { font-size: 20px; font-weight: bold; margin-bottom: 16px; }
+  #applyOverlay.failed .bar { display: none; } #applyOverlay.failed .box { border-color: #f23645; box-shadow: 0 0 40px rgba(242,54,69,.35); }
+  #applyOverlay.ok .bar i { animation: none; width: 100%; background: #00e676; }
+  #applyErr { margin: 10px 0; text-align: left; white-space: pre-wrap; } #applyClose { margin-top: 8px; padding: 4px 18px; }
+  #btnUpdate { background: #1e3a8a; border-color: #2962ff; }
   #applyOverlay .bar { height: 14px; border-radius: 7px; background: var(--line); overflow: hidden; margin-bottom: 12px; }
   #applyOverlay .bar i { display: block; height: 100%; width: 30%; border-radius: 7px; background: linear-gradient(90deg, #2962ff, #00e676); animation: mt5sweep 1.1s linear infinite; }
   .periodBox { border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; margin: 0 0 10px; }
@@ -331,11 +335,7 @@
 <header>
   <div class="brand">Turtle <b>TV</b><small id="brandTf">XAUUSD · Blueberry real ticks · 15 min</small></div>
   <button id="btnSet" title="Show / hide the settings">⚙ Settings</button>
-  <span class="grp" title="TradingView (the Saad indicator on your open chart)">
-    <span class="dot" id="tvDot"></span>
-    <button id="btnTake" title="Read the indicator's settings now">take TradingView settings</button>
-    <label class="tog"><input type="checkbox" id="tFollow"> follow</label>
-  </span>
+  <button id="btnUpdate" title="Fetch the newest XAUUSD candles and ticks from Blueberry MT5 and add them to the chart and the tester (about a minute)">⟳ Update chart to latest ticks</button>
   <button id="btnSave" title="Save the settings on the chart (named by date and time); listed at the bottom of the page">💾 Save settings</button>
   <button id="btnCheck" class="primary" title="Run these settings in the MT5 Strategy Tester (real ticks, about a minute)">Check in MT5</button>
   <button id="btnExport" class="go" title="Run the current settings in MT5 if needed, then generate, compile, test and install a separate candidate EA">Export to MT5</button>
@@ -370,7 +370,8 @@
     </div>
     <div id="form"></div>
     <div id="applyOverlay" hidden><div class="box"><div class="ttl" id="applyTtl">Applying…</div>
-      <div class="bar"><i></i></div><div class="k" id="applySub">the Turtle TV Tester is running every trade again with the new lot size</div></div></div>
+      <div class="bar"><i></i></div><div class="k" id="applySub">the Turtle TV Tester is running every trade again with the new lot size</div>
+      <div id="applyErr" class="warn" hidden></div><button id="applyClose" hidden>Close</button></div></div>
   </aside>
   <aside id="askPanel">
     <div class="sh"><b>Ask Claude</b> <span class="k">sees the chart as it is on screen + the data behind it</span></div>

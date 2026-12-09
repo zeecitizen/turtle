@@ -168,6 +168,8 @@ def main(m15_csv, m1_csv, ticks_csv):
         assert (SIMDATA / f"m15_tick_{n}.bin").stat().st_size == exp, f"{n} size"
     print(f"ticks +{ticks:,} ({seconds:,} seconds); new minutes with a known high/low order: {(new_hf >= 0).sum():,} of {len(new_hf):,}")
     print("done - restart Turtle TV (server.py)")
+    return {"candles_before": int(len(t15o)), "candles": int(len(t15)), "minutes": int(len(t1)), "ticks": int(ticks), "backup": str(bk),
+            "last": datetime.utcfromtimestamp(int(t1[-1])).strftime("%Y-%m-%d %H:%M")}
 
 
 if __name__ == "__main__":
