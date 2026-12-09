@@ -56,6 +56,11 @@
   body.ask-open #askPanel { display: flex; }
   body.ask-open #settings { display: none; }
   #askPanel .sh { padding: 8px 0; border-bottom: 1px solid var(--line); }
+  #acct { padding: 6px 0 8px; border-bottom: 1px solid var(--line); font-size: 12px; }
+  #acct .acctRow { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  #acct input { width: 70px; background: transparent; color: inherit; border: 1px solid var(--line); border-radius: 4px; padding: 2px 4px; }
+  #acctOut { margin-top: 5px; line-height: 1.45; }
+  #acctOut .dead { color: #f23645; font-weight: bold; } #acctOut .alive { color: #00e676; font-weight: bold; }
   #askLog { flex: 1; overflow: auto; padding: 6px 0; font-size: 13px; }
   #askLog .msg { margin: 8px 0; }
   #askLog .msg.user { color: var(--muted); }
@@ -342,6 +347,14 @@
         <select id="srcDs" title="The candles the Turtle TV Tester runs on"><option value="year">2026 · 15-minute · Blueberry MT5 candles (whole year)</option><option value="tv">Aug–Oct 2026 · 15-minute · TradingView's candles</option><option value="m15" selected>2023–2026 · 15-minute · Blueberry (1-min inside each candle)</option><option value="year1">2026 · 1-minute · Blueberry (EA on M1)</option><option value="m5x">2023–2026 · 5-minute · Blueberry (EA on M5, 4 years)</option><option value="m1x">2023–2026 · 1-minute · Blueberry (EA on M1, 4 years)</option></select>
         <select id="srcMode" title="Whose rules"><option value="ea">v1.27 EA rules</option><option value="chart">the chart's rules</option><option value="chart_blind">TradingView's way (= its panel)</option></select>
       </div></div>
+    <div id="acct" title="Zee 2026-12-09: would this setting survive a real small account? Replays the tester's trades on an account of this size">
+      <div class="acctRow">
+        <label>Initial balance $ <input id="acctBal" type="number" min="0" step="10" placeholder="off"></label>
+        <label>Lots <input id="acctLots" type="number" min="0.01" step="0.01"></label>
+        <label title="your broker account's leverage, for the margin each position needs (lots x 100 oz x price / leverage)">Leverage 1:<input id="acctLev" type="number" min="1" step="50"></label>
+      </div>
+      <div id="acctOut" class="k"></div>
+    </div>
     <div id="form"></div>
   </aside>
   <aside id="askPanel">

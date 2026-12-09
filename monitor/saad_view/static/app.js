@@ -968,6 +968,7 @@ async function runSim() {
   renderAll();
   await pickMt5();
   $('#simMs').textContent = `· Turtle TV Tester ${r.ms} ms`;
+  renderAcct();
   $('#infoTT').textContent = `${SRC.ds === 'tv' ? "TradingView's candles" : 'Blueberry MT5 candles'} · ${{ ea: 'v1.27 rules', chart: "the chart's rules", chart_blind: "TradingView's way" }[SRC.mode]} · ` +
     `${r.year.n} trades · WR ${r.year.wr}% · ${money(r.year.net)} · PF ${r.year.pf} · ${r.ms} ms`;
   labBanner();
@@ -980,6 +981,67 @@ async function runSim() {
   markForm();
   return true;
 }
+
+// ---------- the account (Zee 2026-12-09: "what if i add $50 as initial balance and keep the number of lots to 0.02 ... would this saved settings
+// of this strategy survive?"): the tester's own trades, in time order, on an account of that size. A position opens only if the free margin
+// (balance - margin of the open positions; lots x 100 oz x price / leverage) covers it, else it is refused; the account is blown when the
+// balance reaches $0. Closed balance only: a floating loss deeper than the balance would be stopped out by the broker a little earlier.
+const ACCT = (() => { try { return Object.assign({ bal: 0, lev: 500 }, JSON.parse(localStorage.getItem('ttAcct') || '{}')); } catch (e) { return { bal: 0, lev: 500 }; } })();
+const saveAcct = () => { try { localStorage.setItem('ttAcct', JSON.stringify(ACCT)); } catch (e) { /* no storage */ } };
+function acctReplay(trades, bal, lev, lots) {
+  const ev = [];
+  trades.forEach((t, i) => { ev.push({ t: t.tIn, k: 1, i }); ev.push({ t: t.tOut, k: 0, i }); });
+  ev.sort((a, b) => a.t - b.t || a.k - b.k);                                     // closes before opens in the same second
+  const open = new Map(), refused = new Set();
+  let b = bal, lo = bal, hi = bal, dd = 0, taken = 0, dead = null, cum = 0, minCum = 0;
+  for (const e of ev) {
+    const tr = trades[e.i];
+    if (e.k === 1) {
+      const m = lots * 100 * tr.en / lev, used = [...open.values()].reduce((x, y) => x + y, 0);
+      if (b - used < m) { refused.add(e.i); continue; }
+      open.set(e.i, m); taken++;
+    } else {
+      if (!open.has(e.i)) continue;
+      open.delete(e.i);
+      b += tr.pnl; cum += tr.pnl; minCum = Math.min(minCum, cum);
+      lo = Math.min(lo, b); hi = Math.max(hi, b); dd = Math.max(dd, hi > 0 ? (hi - b) / hi : 0);
+      if (b <= 0) { dead = { t: tr.tOut, pnl: tr.pnl, n: taken, bal: b }; break; }
+    }
+  }
+  const last = trades.length ? trades[trades.length - 1].en : 0;
+  return { b, lo, dd, taken, refused: refused.size, dead, need: Math.max(0, -minCum), stuck: !dead && b < lots * 100 * last / lev };
+}
+function renderAcct() {
+  const bi = $('#acctBal'), li = $('#acctLots'), vi = $('#acctLev'), out = $('#acctOut');
+  if (!bi || !out) return;
+  if (document.activeElement !== bi) bi.value = ACCT.bal > 0 ? ACCT.bal : '';
+  if (document.activeElement !== li) li.value = CUR.InpLots ?? '';
+  if (document.activeElement !== vi) vi.value = ACCT.lev;
+  if (!(ACCT.bal > 0)) { out.innerHTML = 'Set an initial balance to see whether this setting survives a real account (the net above assumes unlimited money).'; return; }
+  if (!TT || !TT.TR) { out.textContent = ''; return; }
+  const lots = parseFloat(CUR.InpLots) || 0.01, d = (t) => new Date(t * 1000).toISOString().slice(0, 10);
+  const r = acctReplay(TT.TR, ACCT.bal, ACCT.lev || 500, lots);
+  const first = TT.TR.length ? d(TT.TR[0].tIn) : '', worst = TT.TR.reduce((x, t) => Math.min(x, t.pnl), 0);
+  let h = r.dead
+    ? `<span class="dead">💀 Blown on ${d(r.dead.t)}</span> after ${r.taken} of ${TT.TR.length} trades (from ${first}): a ${money(r.dead.pnl, 2)} loss took the balance to ${money(r.dead.bal, 2)}.`
+    : r.stuck ? `<span class="dead">🪫 Stuck</span>: $${ACCT.bal.toLocaleString('en-US')} → $${r.b.toLocaleString('en-US', { maximumFractionDigits: 2 })}, too little to open one more ${lots}-lot position · ${r.taken} trades taken`
+    : `<span class="alive">✓ Survives</span>: $${ACCT.bal.toLocaleString('en-US')} → <b>$${r.b.toLocaleString('en-US', { maximumFractionDigits: 2 })}</b> · lowest $${r.lo.toLocaleString('en-US', { maximumFractionDigits: 2 })} · deepest drop ${(r.dd * 100).toFixed(1)}% · ${r.taken} trades`;
+  if (r.refused) h += ` · <b>${r.refused}</b> trades refused for margin`;
+  h += `<br>At ${lots} lots: worst single loss ${money(worst, 2)}; to never reach $0 from ${first} the account needs more than <b>$${Math.ceil(r.need).toLocaleString('en-US')}</b> (plus margin). Tester trades = a hypothesis; refused trades do not change the trades after them.`;
+  out.innerHTML = h;
+}
+document.addEventListener('input', (e) => {
+  const id = e.target && e.target.id;
+  if (id === 'acctBal' || id === 'acctLev') {
+    const v = parseFloat(e.target.value);
+    if (id === 'acctBal') ACCT.bal = v > 0 ? v : 0; else if (v >= 1) ACCT.lev = v; else return;
+    saveAcct(); renderAcct();
+  } else if (id === 'acctLots') {
+    const v = parseFloat(e.target.value);
+    if (!(v >= 0.01)) return;
+    CUR.InpLots = String(+v.toFixed(2)); settingsTouched = true; markForm(); scheduleSim(150);  // lots change the engine too: $ limits (day loss / target) act differently
+  }
+});
 
 // ---------- settings panel: sliders for numbers, words for choices (Zee: "make all settings with numbers to be like sliders") ----------
 const ENUMS = {
