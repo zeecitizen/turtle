@@ -981,7 +981,8 @@ function renderPanel(sec) {
   if (sec === 'tt' && TAB.tt === 'validation') { el.innerHTML = pValidation(); back(); return; }
   if (sec === 'mt' && MTWAIT) { el.innerHTML = `<div class="dexprog"><div class="dexprog-t">⏳ MT5 IS RUNNING THE SETTINGS ON SCREEN</div><div class="dexprog-bar"><i style="width:${Math.min(95, 3 + (Date.now() - MTWAIT.t0) / 900)}%"></i></div>
     <div class="dexprog-s">${esc(MTWAIT.phase || 'starting')} · the result replaces this when it lands (about a minute)</div></div>`; return; }
-  if (!D) { el.innerHTML = `<p class="note">${sec === 'mt' ? 'No MT5 run yet. Press "Check in MT5" to run the settings on screen in the Strategy Tester (about a minute).' : 'Loading…'}</p>`; return; }
+  if (!D) { el.innerHTML = `<p class="note">${sec === 'mt' ? 'No MT5 run yet. Press "Check in MT5" to run the settings on screen in the Strategy Tester (about a minute).' : ''}</p>` +
+    (sec === 'tt' ? `<div class="simload"><div class="ttl">Loading the Turtle TV Tester…</div><div class="bar"><i></i></div><div class="k">running every trade of the 4-year data with the settings on screen (up to a minute on the first load)</div></div>` : ''); return; }
   el.innerHTML = { overview: pOverview, months: pMonths, weekdays: pWeekdays, range: pRange, trades: pTrades, skips: pSkips }[TAB[sec]](D);
   back();
   if (TAB[sec] === 'overview') drawEquity(D);
@@ -991,6 +992,11 @@ function renderAll() { renderPanel('tt'); renderPanel('mt'); }
 // ---------- the Turtle TV Tester: instant ----------
 function scheduleSim(ms = 120) { clearTimeout(simTimer); simTimer = setTimeout(runSim, ms); }
 async function runSim() {
+  SIM_INFLIGHT++; $('#secTT').classList.add('busy');                 // the Overview dims under a progress bar until the newest run is drawn
+  try { return await runSim1(); } finally { if (--SIM_INFLIGHT === 0) $('#secTT').classList.remove('busy'); }
+}
+let SIM_INFLIGHT = 0;
+async function runSim1() {
   const seq = ++simSeq;
   const emaKey = `${SRC.ds}/${CUR.InpEmaFast}/${CUR.InpEmaSlow}`, needEma = !TT || TT.emaKey !== emaKey;
   const r = await api('/api/sim', { inputs: CUR, ema: needEma, setups: show.setups, ds: SRC.ds, mode: SRC.mode, lab: ACTIVE_LAB, prune: typeof LF_APPLIED !== 'undefined' ? LF_APPLIED.map((c) => c.r) : [] });   // EMAs / setups only when they are needed (smooth sliding)
@@ -1077,7 +1083,7 @@ let ACCT_DIRTY = false;
 const ACCT_IDS = ['acctBal', 'acctLots', 'acctLev'];
 document.addEventListener('input', (e) => {                       // typing only marks Apply; nothing runs until Apply (Zee 2026-12-09)
   if (!ACCT_IDS.includes(e.target && e.target.id)) return;
-  ACCT_DIRTY = true; $('#acctApply').classList.add('pending'); $('#acctApply').textContent = 'Apply ●';
+  ACCT_DIRTY = true; $('#acctApply').classList.add('pending'); $('#acctApply').textContent = 'Save & apply ●';
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && ACCT_IDS.includes(e.target && e.target.id)) applyAcct(); });
 document.addEventListener('click', (e) => { if (e.target && e.target.id === 'acctApply') applyAcct(); });
@@ -1088,9 +1094,10 @@ async function applyAcct() {
   if (lev >= 1) ACCT.lev = lev;
   saveAcct();
   const newLots = lots >= 0.01 ? String(+lots.toFixed(2)) : CUR.InpLots;
+  ACCT.lots = newLots; saveAcct();                                // Zee 2026-12-10: "Save & apply ... if i reload the window the settings are there"
   const rerun = !same(newLots, CUR.InpLots);                      // lots change the engine too: $ limits (day loss / target) act differently
   CUR.InpLots = newLots; settingsTouched = true; markForm();
-  ACCT_DIRTY = false; $('#acctApply').classList.remove('pending'); $('#acctApply').textContent = 'Apply';
+  ACCT_DIRTY = false; $('#acctApply').classList.remove('pending'); $('#acctApply').textContent = 'Save & apply';
   const ov = $('#applyOverlay'), t0 = Date.now();
   const what = rerun ? 'the Turtle TV Tester is running every trade again with the new lot size' : 'replaying the trades on the new balance';
   $('#applyTtl').textContent = `Applying ${ACCT.bal > 0 ? '$' + ACCT.bal.toLocaleString('en-US') + ' · ' : ''}${CUR.InpLots} lots · leverage 1:${ACCT.lev}`;
@@ -1105,7 +1112,7 @@ async function applyAcct() {
   }
   TAB.tt = 'overview'; renderPanel('tt');
   document.querySelector('#secTT').scrollIntoView({ behavior: 'smooth' });
-  toast(`✓ Applied: ${ACCT.bal > 0 ? '$' + ACCT.bal.toLocaleString('en-US') + ', ' : ''}${CUR.InpLots} lots - the Overview is updated`);
+  toast(`✓ Saved & applied: ${ACCT.bal > 0 ? '$' + ACCT.bal.toLocaleString('en-US') + ', ' : ''}${CUR.InpLots} lots - they stay after a reload; the Overview is updated`);
 }
 
 // ---------- settings panel: sliders for numbers, words for choices (Zee: "make all settings with numbers to be like sliders") ----------
@@ -1448,6 +1455,7 @@ function primName() { return PRIM; }
 async function setPrim(name) { PRIM = name; await api('/api/primary', { name }); }
 async function applySave(s) {
   CUR = { ...DFL, ...s.inputs };
+  if (ACCT.lots) CUR.InpLots = ACCT.lots;                          // Zee's saved lot size (Save & apply) wins over the save's
   if (s.lab && Object.keys(s.lab).length) { if (typeof labOpen === 'function') await labOpen(); CUR = { ...CUR, ...labToX(s.lab) }; }   // an older save's lab exit: EA v1.30 settings now
   ACTIVE_LAB = null; markForm();
   if (s.lab && Object.keys(s.lab).length && typeof labOpen === 'function') { await labOpen(); LABS.form = { ...LABS.spec.default, ...s.lab }; }   // its Exit Lab exit back on the bench
@@ -1903,6 +1911,7 @@ document.addEventListener('click', async (e) => {
     }
     else await setPrim(null);
   }
+  if (ACCT.lots) { CUR.InpLots = ACCT.lots; markForm(); }          // Save & apply's lot size survives a reload
   renderSaved();
   if (h.get('tab')) { TAB.tt = h.get('tab'); renderPanel('tt'); }
   if (h.get('mt')) { TAB.mt = h.get('mt'); renderPanel('mt'); }
