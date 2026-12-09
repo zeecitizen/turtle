@@ -141,7 +141,7 @@ function lossTips(W, busy) {
   if (!list.length) return h + `<p class="note">🏁 No move cuts your losses within these limits (${W.n} moves tried${more ? '; ' + more + ' - loosen the limits above to see them' : ''}).</p>`;
   const show = RS.all ? list : list.slice(0, 25), n = show.length;
   const anim = RS.animated !== W._id; RS.animated = W._id;
-  const icon = { 'the lines': '📈', 'the candle': '🕯️', where: '📍', 'the trigger': '🎯', filters: '🧹', 'range boxes': '📦', 'the stop': '🛑', 'the exit': '🚪', 'Exit Lab': '⚗️', 'v1.23 exits': '⚠️' };
+  const icon = { 'the lines': '📈', 'the candle': '🕯️', where: '📍', 'the trigger': '🎯', filters: '🧹', 'range boxes': '📦', 'the stop': '🛑', 'the exit': '🚪', 'Exit Lab': '⚗️', 'v1.23 exits': '⚠️', 'probe entry': '🧪', 'entry hours': '🕐', 'stop + target (R:R)': '⚖️' };
   const chg = (v, good, txt) => `<span class="${Math.abs(v) < 1e-9 ? '' : good ? 'pos' : 'neg'}">${txt}</span>`;
   h += `<div class="k" style="margin:6px 0 2px">${busy ? '(the previous scan, while the new one runs) · ' : ''}${list.length} moves cut your losses (of ${W.n} tried in ${W.seconds} s)${more ? '; ' + more : ''} ·
     ranked by margin first, then the worst 5%, the average loss and the losses per trade · ✓ = the margin grows in both halves of the data</div>`;
@@ -250,7 +250,7 @@ function leverTips() {                                           // every settin
     c.sort((a, b) => a[0] - b[0]);
     return c[0];
   };
-  const icon = { 'the lines': '📈', 'the candle': '🕯️', where: '📍', 'the trigger': '🎯', filters: '🧹', 'range boxes': '📦', 'the stop': '🛑', 'the exit': '🚪', 'Exit Lab': '⚗️', 'v1.23 exits': '⚠️' };
+  const icon = { 'the lines': '📈', 'the candle': '🕯️', where: '📍', 'the trigger': '🎯', filters: '🧹', 'range boxes': '📦', 'the stop': '🛑', 'the exit': '🚪', 'Exit Lab': '⚗️', 'v1.23 exits': '⚠️', 'probe entry': '🧪', 'entry hours': '🕐', 'stop + target (R:R)': '⚖️' };
   if (W.stopped) h += '<p class="warn">This scan was stopped early: some moves are missing.</p>';
   const scanStatus = busy && W.partial ? `live · ${W.completed} of ${W.n} settings checked${W.priority_count ? ` · first rechecked ${W.priority_count} previous suggestions` : ''}` :
     busy ? '(the previous scan, while the new one runs)' : `${W.n} settings checked in ${W.seconds} s`;

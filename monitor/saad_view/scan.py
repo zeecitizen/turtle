@@ -2,7 +2,7 @@
 for that until we're done gaining everything we can from all the settings on earth we have").
 
 From the research bench (the settings on screen + the bench's changes + the bench's Exit Lab exit), every setting the EA has - the lines, the candle,
-the location, the trigger, the filters, each range box, the stop, the exit and the 27 Exit Lab settings (EA v1.30 InpX*) - is moved a few steps either
+the location, the trigger, the filters, each range box, the stop, the exit, the probe entry, each entry hour, stop modes with their own values, stop + target pairs at 1:1-1:3 and the 27 Exit Lab settings (EA v1.30 InpX*) - is moved a few steps either
 way, one at a time, and each move runs on the data AS EA SETTINGS (the bench's Exit Lab exit too: InpX*, exactly what MT5 runs). Only settings that can
 act are tried (e.g. the sweep settings only with the sweep entry, the fallback only in exit mode 1 without a target). Sizing (lots, risk %) is left to
 Mission Control. The runs go to a few worker processes (kept while in use, shut after 10 idle minutes).
@@ -34,9 +34,10 @@ G = {
                 "InpEmaGapPips": ("num", 0, 40, 2.5), "InpMaxSpreadPts": ("int", 0, 100, 10), "InpGapCancel": "bool", "InpCoolBars": ("int", 0, 16, 1),
                 "InpBuys": "bool", "InpSells": "bool", "InpMaxPos": ("int", 1, 4, 1), "InpReplace": "bool", "InpExtraDir": ("enum", [0, 1, 2]),
                 "InpDayLossUsd": ("num", 0, 10000, 250), "InpDayTargetUsd": ("num", 0, 20000, 500), "InpDayLossPct": ("num", 0, 10, 0.5)},
+    "probe entry": {"InpProbeMode": ("enum", [0, 1, 2]), "InpProbeUsd": ("num", 0, 5, 0.25), "InpProbeDipUsd": ("num", 0.5, 10, 0.5)},
     "range boxes": {"InpRangeLook": ("int", 3, 30, 1), "InpRangeLookS": ("int", 3, 30, 1), "InpBandOff": ("enum", [0, 1])},
-    "the stop": {"InpSlMode": ("enum", [0, 1, 2]), "InpSlAtrMult": ("num", 0.5, 5, 0.1), "InpSlPips": ("num", 0, 100, 5), "InpSlUsd": ("num", 1, 30, 1),
-                 "InpMaxRiskUsd": ("num", 0, 60, 1)},
+    "the stop": {"InpSlMode": ("enum", [0, 1, 2]), "InpSlAtrMult": ("num", 0.5, 5, 0.1), "InpSlPips": ("num", 0, 100, 5), "InpSlUsd": ("num", 1, 80, 1),
+                 "InpMaxRiskUsd": ("num", 0, 100, 1)},
     "the exit": {"InpExitMode": ("enum", [0, 1, 2]), "InpCloseLossMins": ("list", [0, 1, 3, 5, 10, 15, 30, 60]), "InpFixTpPips": ("list", [0, 20, 40, 60, 80, 100, 150, 200])},
     "v1.23 exits": {"InpLongExit": ("enum", [0, 1]), "InpLongTpPips": ("int", 0, 50, 5), "InpShortTpPips": ("int", 0, 50, 5), "InpMinTpPips": ("int", 0, 60, 5),
                     "InpMaxTpPips": ("int", 0, 300, 25), "InpSwingPivot": ("int", 1, 6, 1), "InpSwingLook": ("int", 20, 200, 10), "InpBeUsd": ("num", 0, 20, 1),
@@ -83,6 +84,10 @@ def _relevant(k, cur):
         return _f(cur.get("InpSlopePips")) > 0
     if k in ("InpReplace", "InpExtraDir"):
         return _f(cur.get("InpMaxPos")) > 1
+    if k == "InpProbeUsd":
+        return _f(cur.get("InpProbeMode")) > 0
+    if k == "InpProbeDipUsd":
+        return g("InpProbeMode") == "2"
     if GROUP.get(k) == "v1.23 exits":
         return g("InpExitMode") == "0"
     return True
@@ -159,6 +164,27 @@ def moves(base_in, labfull, trust=None):
             nm = f"{side} box {'>100%' if b == 20 else f'{b * 5}-{b * 5 + 5}%'}"
             out.append({"group": "range boxes", "key": key, "label": nm, "from": "on" if s[b] == "1" else "off", "to": "off" if s[b] == "1" else "on",
                         "sets": {key: t}, "lab": {}, "xs": {}, "trust": ""})
+    h = str(base_in.get("InpHours", "1" * 24)).strip().ljust(24, "1")[:24]  # EA v1.37 InpHours: every broker hour of the entry, ticked / unticked
+    for b in range(24):
+        t = h[:b] + ("0" if h[b] == "1" else "1") + h[b + 1:]
+        if "1" not in t:
+            continue                                                    # no hour left: no trades
+        out.append({"group": "entry hours", "key": "InpHours", "label": f"entry hour {b:02d}:00 (broker)", "from": "on" if h[b] == "1" else "off",
+                    "to": "off" if h[b] == "1" else "on", "sets": {"InpHours": t}, "lab": {}, "xs": {}, "trust": ""})
+    sm = str(base_in.get("InpSlMode", "")).strip()                         # a stop mode moves only with a value that belongs to it
+    for m_, k_, vals in (("0", "InpSlPips", (30, 50, 75, 95)), ("1", "InpSlAtrMult", (1, 1.5, 2, 2.5, 3, 4)), ("2", "InpSlUsd", (10, 15, 20, 26, 35, 43, 60))):
+        for v in vals:
+            if sm == m_ and abs(_f(base_in.get(k_)) - v) < 1e-9:
+                continue
+            out.append({"group": "the stop", "key": "InpSlMode", "label": f"stop mode {m_}: {k_[3:]} {v:g}", "from": f"mode {sm}",
+                        "to": f"mode {m_}, {v:g}", "sets": {"InpSlMode": m_, k_: f"{v:g}"}, "lab": {}, "xs": {}, "trust": ""})
+    for sl in (5, 8, 10, 15, 20, 26, 35, 43):                               # Zee 2026-12-09: "lower winrate but an overall positive balance" - a fixed $ stop
+        for rr in (1, 1.5, 2, 3):                                           # with a fixed target rr times as far (InpFixTpPips: 10 pips = $1 of gold)
+            tp = int(round(sl * rr * 10))
+            if sm == "2" and abs(_f(base_in.get("InpSlUsd")) - sl) < 1e-9 and abs(_f(base_in.get("InpFixTpPips")) - tp) < 1e-9:
+                continue
+            out.append({"group": "stop + target (R:R)", "key": "InpFixTpPips", "label": f"stop ${sl:g}, target ${sl * rr:g} (1:{rr:g})", "from": "current",
+                        "to": f"SL ${sl:g} / TP {tp} pips", "sets": {"InpSlMode": "2", "InpSlUsd": f"{sl:g}", "InpFixTpPips": str(tp)}, "lab": {}, "xs": {}, "trust": ""})
     mode = str(base_in.get("InpExitMode", "")).strip()
     if mode in ("1", "2"):                                                  # the Exit Lab settings (EA v1.30 InpX*) act in exit modes 1-2
         L = dict(exitlab.DEFAULT, **(labfull or {}))
