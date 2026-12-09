@@ -18,7 +18,10 @@ let EXPORT_BUSY = false, EXPORT_PENDING = null, EXPORT_TIMER = null, EXPORT_PROG
 let SEL = null, TAB = { tt: 'overview', mt: 'overview' }, firstView = true, simTimer = null, simSeq = 0, settingsTouched = false, tvKey = null, ASK = [];
 const show = { trades: true, ghosts: true, setups: false, skips: false, mt5: false };
 const SRC = { ds: 'm15', mode: 'ea' }, BARSET = {};                // the Turtle TV Tester's candles and rules
-async function getBars(ds) { if (!BARSET[ds]) BARSET[ds] = await api('/api/bars?ds=' + ds); return BARSET[ds]; }
+async function getBars(ds) {                                   // one request per data set, shared by everyone waiting for it
+  if (!BARSET[ds]) BARSET[ds] = api('/api/bars?ds=' + ds).catch((e) => { delete BARSET[ds]; throw e; });
+  return BARSET[ds];
+}
 function mt5Period(ds = SRC.ds) { return ds === 'm5x' ? 'M5' : ds === 'year1' || ds === 'm1x' ? 'M1' : 'M15'; }
 
 // ---------- helpers ----------
@@ -962,6 +965,10 @@ async function runSim() {
   const r = await api('/api/sim', { inputs: CUR, ema: needEma, setups: show.setups, ds: SRC.ds, mode: SRC.mode, lab: ACTIVE_LAB, prune: typeof LF_APPLIED !== 'undefined' ? LF_APPLIED.map((c) => c.r) : [] });   // EMAs / setups only when they are needed (smooth sliding)
   if (seq !== simSeq) return false;                            // a newer change is already on its way
   if (r.error) { toast('⚠ ' + esc(r.error)); return false; }
+  if (!BARS) {                                                 // a cached tester answer can beat the candles at start-up: wait for them (init sets BARS first)
+    try { await getBars(SRC.ds); } catch (e) { return false; }
+    if (!BARS || seq !== simSeq) return false;
+  }
   const keep = TT && !needEma ? { ef: TT.ef, es: TT.es } : { ef: r.ef, es: r.es };
   TT = Object.assign(derive('tt', r.events, parseFloat(CUR.InpLots || '1')), { ms: r.ms, stats: r.stats, year: r.year, rbox: r.rbox, emaKey, honest: r.honest, months: r.months, ...keep });
   if (BARS) { drawEmas(); redraw(); }
