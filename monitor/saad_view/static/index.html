@@ -60,6 +60,16 @@
   #acct .acctRow { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
   #acct input { width: 70px; background: transparent; color: inherit; border: 1px solid var(--line); border-radius: 4px; padding: 2px 4px; }
   #acctOut { margin-top: 5px; line-height: 1.45; }
+  #acctApply { padding: 2px 12px; border-radius: 4px; border: 1px solid var(--line); background: transparent; color: inherit; cursor: pointer; }
+  #acctApply.pending { background: #ff9800; color: #111; border-color: #ff9800; font-weight: bold; animation: lampglow 1.2s infinite; --lamp: #ff9800; }
+  #applyOverlay { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 9999; display: flex; align-items: center; justify-content: center; }
+  #applyOverlay[hidden] { display: none; }
+  #applyOverlay .box { background: var(--bg); border: 1px solid #2962ff; border-radius: 10px; padding: 26px 34px; width: min(560px, 90vw); text-align: center; box-shadow: 0 0 40px rgba(41,98,255,.35); }
+  #applyOverlay .ttl { font-size: 20px; font-weight: bold; margin-bottom: 16px; }
+  #applyOverlay .bar { height: 14px; border-radius: 7px; background: var(--line); overflow: hidden; margin-bottom: 12px; }
+  #applyOverlay .bar i { display: block; height: 100%; width: 30%; border-radius: 7px; background: linear-gradient(90deg, #2962ff, #00e676); animation: mt5sweep 1.1s linear infinite; }
+  .acctCard { border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; margin: 0 0 10px; font-size: 13px; line-height: 1.5; }
+  .acctCard .dead { color: #f23645; font-weight: bold; } .acctCard .alive { color: #00e676; font-weight: bold; }
   #acctOut .dead { color: #f23645; font-weight: bold; } #acctOut .alive { color: #00e676; font-weight: bold; }
   #askLog { flex: 1; overflow: auto; padding: 6px 0; font-size: 13px; }
   #askLog .msg { margin: 8px 0; }
@@ -352,10 +362,13 @@
         <label>Initial balance $ <input id="acctBal" type="number" min="0" step="10" placeholder="off"></label>
         <label>Lots <input id="acctLots" type="number" min="0.01" step="0.01"></label>
         <label title="your broker account's leverage, for the margin each position needs (lots x 100 oz x price / leverage)">Leverage 1:<input id="acctLev" type="number" min="1" step="50"></label>
+        <button id="acctApply" title="run the tester with this lot size and replay its trades on this balance (Enter does the same)">Apply</button>
       </div>
       <div id="acctOut" class="k"></div>
     </div>
     <div id="form"></div>
+    <div id="applyOverlay" hidden><div class="box"><div class="ttl" id="applyTtl">Applying…</div>
+      <div class="bar"><i></i></div><div class="k" id="applySub">the Turtle TV Tester is running every trade again with the new lot size</div></div></div>
   </aside>
   <aside id="askPanel">
     <div class="sh"><b>Ask Claude</b> <span class="k">sees the chart as it is on screen + the data behind it</span></div>

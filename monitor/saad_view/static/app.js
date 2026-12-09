@@ -406,7 +406,8 @@ function ddTxt(dd) {
 function pOverviewStats(D) {
   const s = stats(D.TR), a = stats(half(D.TR, true)), b = stats(half(D.TR, false)), mt = D.kind === 'mt', R = mt ? D.run.report || {} : {};
   const Y26 = Date.UTC(2026, 0, 1) / 1000 - 3 * 3600, longA = D.TR.length && D.TR[0].tIn < Y26, y26 = stats(D.TR.filter((x) => x.tIn >= Y26));   // a multi-year tester: the first half is years, not Jan – Jun
-  let h = '<div class="cards">';
+  let h = !mt && ACCT.bal > 0 ? `<div class="acctCard">💰 <b>Account $${ACCT.bal.toLocaleString('en-US')} · ${esc(CUR.InpLots)} lots · 1:${ACCT.lev}</b><br>${acctHtml()}</div>` : '';
+  h += '<div class="cards">';
   h += card(mt ? 'Net profit (MT5 report)' : 'Net profit', money(mt ? R.net ?? s.net : s.net), cls(s.net)) + card('Profit factor', mt ? R.pf ?? s.pf : s.pf) +
        card('Win rate', pct(s.w, s.n)) + card('Trades', `${s.n} <small class="k">(${s.w} won)</small>`);
   h += card('Avg win', s.n ? `<span class="pos">${money(s.aw)}</span>` : '–') + card('Avg loss', s.n ? `<span class="neg">${money(s.al)}</span>` : '–') + card('Worst loss', s.n ? `<span class="neg">${money(s.worst)}</span>` : '–');
@@ -1021,11 +1022,16 @@ function acctReplay(trades, bal, lev, lots) {
 function renderAcct() {
   const bi = $('#acctBal'), li = $('#acctLots'), vi = $('#acctLev'), out = $('#acctOut');
   if (!bi || !out) return;
-  if (document.activeElement !== bi) bi.value = ACCT.bal > 0 ? ACCT.bal : '';
-  if (document.activeElement !== li) li.value = CUR.InpLots ?? '';
-  if (document.activeElement !== vi) vi.value = ACCT.lev;
-  if (!(ACCT.bal > 0)) { out.innerHTML = 'Set an initial balance to see whether this setting survives a real account (the net above assumes unlimited money).'; return; }
-  if (!TT || !TT.TR) { out.textContent = ''; return; }
+  if (!ACCT_DIRTY) {                                              // typed but not applied yet: keep what Zee typed
+    if (document.activeElement !== bi) bi.value = ACCT.bal > 0 ? ACCT.bal : '';
+    if (document.activeElement !== li) li.value = CUR.InpLots ?? '';
+    if (document.activeElement !== vi) vi.value = ACCT.lev;
+  }
+  out.innerHTML = acctHtml();
+}
+function acctHtml() {
+  if (!(ACCT.bal > 0)) return 'Set an initial balance and press Apply to see whether this setting survives a real account (the net assumes unlimited money).';
+  if (!TT || !TT.TR) return '';
   const lots = parseFloat(CUR.InpLots) || 0.01, d = (t) => new Date(t * 1000).toISOString().slice(0, 10);
   const r = acctReplay(TT.TR, ACCT.bal, ACCT.lev || 500, lots);
   const first = TT.TR.length ? d(TT.TR[0].tIn) : '', worst = TT.TR.reduce((x, t) => Math.min(x, t.pnl), 0);
@@ -1034,21 +1040,43 @@ function renderAcct() {
     : r.stuck ? `<span class="dead">🪫 Stuck</span>: $${ACCT.bal.toLocaleString('en-US')} → $${r.b.toLocaleString('en-US', { maximumFractionDigits: 2 })}, too little to open one more ${lots}-lot position · ${r.taken} trades taken`
     : `<span class="alive">✓ Survives</span>: $${ACCT.bal.toLocaleString('en-US')} → <b>$${r.b.toLocaleString('en-US', { maximumFractionDigits: 2 })}</b> · lowest $${r.lo.toLocaleString('en-US', { maximumFractionDigits: 2 })} · deepest drop ${(r.dd * 100).toFixed(1)}% · ${r.taken} trades`;
   if (r.refused) h += ` · <b>${r.refused}</b> trades refused for margin`;
-  h += `<br>At ${lots} lots: worst single loss ${money(worst, 2)}; to never reach $0 from ${first} the account needs more than <b>$${Math.ceil(r.need).toLocaleString('en-US')}</b> (plus margin). Tester trades = a hypothesis; refused trades do not change the trades after them.`;
-  out.innerHTML = h;
+  h += `<br>At ${lots} lots: worst single loss ${money(worst, 2)}; ${r.need > 0 ? `to never reach $0 from ${first} the account needs more than <b>$${Math.ceil(r.need).toLocaleString('en-US')}</b> (plus margin)` : `from ${first} the profits always stayed ahead of the losses (it never fell below the starting balance)`}. Tester trades = a hypothesis; refused trades do not change the trades after them.`;
+  return h;
 }
-document.addEventListener('input', (e) => {
-  const id = e.target && e.target.id;
-  if (id === 'acctBal' || id === 'acctLev') {
-    const v = parseFloat(e.target.value);
-    if (id === 'acctBal') ACCT.bal = v > 0 ? v : 0; else if (v >= 1) ACCT.lev = v; else return;
-    saveAcct(); renderAcct();
-  } else if (id === 'acctLots') {
-    const v = parseFloat(e.target.value);
-    if (!(v >= 0.01)) return;
-    CUR.InpLots = String(+v.toFixed(2)); settingsTouched = true; markForm(); scheduleSim(150);  // lots change the engine too: $ limits (day loss / target) act differently
-  }
+let ACCT_DIRTY = false;
+const ACCT_IDS = ['acctBal', 'acctLots', 'acctLev'];
+document.addEventListener('input', (e) => {                       // typing only marks Apply; nothing runs until Apply (Zee 2026-12-09)
+  if (!ACCT_IDS.includes(e.target && e.target.id)) return;
+  ACCT_DIRTY = true; $('#acctApply').classList.add('pending'); $('#acctApply').textContent = 'Apply ●';
 });
+document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && ACCT_IDS.includes(e.target && e.target.id)) applyAcct(); });
+document.addEventListener('click', (e) => { if (e.target && e.target.id === 'acctApply') applyAcct(); });
+async function applyAcct() {
+  const bal = parseFloat($('#acctBal').value), lots = parseFloat($('#acctLots').value), lev = parseFloat($('#acctLev').value);
+  if ($('#acctLots').value !== '' && !(lots >= 0.01)) { toast('⚠ Lots must be at least 0.01'); return; }
+  ACCT.bal = bal > 0 ? bal : 0;
+  if (lev >= 1) ACCT.lev = lev;
+  saveAcct();
+  const newLots = lots >= 0.01 ? String(+lots.toFixed(2)) : CUR.InpLots;
+  const rerun = !same(newLots, CUR.InpLots);                      // lots change the engine too: $ limits (day loss / target) act differently
+  CUR.InpLots = newLots; settingsTouched = true; markForm();
+  ACCT_DIRTY = false; $('#acctApply').classList.remove('pending'); $('#acctApply').textContent = 'Apply';
+  const ov = $('#applyOverlay'), t0 = Date.now();
+  const what = rerun ? 'the Turtle TV Tester is running every trade again with the new lot size' : 'replaying the trades on the new balance';
+  $('#applyTtl').textContent = `Applying ${ACCT.bal > 0 ? '$' + ACCT.bal.toLocaleString('en-US') + ' · ' : ''}${CUR.InpLots} lots · leverage 1:${ACCT.lev}`;
+  $('#applySub').textContent = what + '…';
+  ov.hidden = false;
+  const tick = setInterval(() => { $('#applySub').textContent = `${what} · ${Math.round((Date.now() - t0) / 1000)} s`; }, 1000);
+  try {
+    if (rerun) { clearTimeout(simTimer); await runSim(); } else { renderAcct(); renderAll(); }
+  } finally {
+    await new Promise((r) => setTimeout(r, Math.max(0, 700 - (Date.now() - t0))));   // long enough to be seen when the answer is cached
+    clearInterval(tick); ov.hidden = true;
+  }
+  TAB.tt = 'overview'; renderPanel('tt');
+  document.querySelector('#secTT').scrollIntoView({ behavior: 'smooth' });
+  toast(`✓ Applied: ${ACCT.bal > 0 ? '$' + ACCT.bal.toLocaleString('en-US') + ', ' : ''}${CUR.InpLots} lots - the Overview is updated`);
+}
 
 // ---------- settings panel: sliders for numbers, words for choices (Zee: "make all settings with numbers to be like sliders") ----------
 const ENUMS = {
