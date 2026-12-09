@@ -403,10 +403,40 @@ function ddTxt(dd) {
   const m = String(dd ?? '').match(/^([\d\s.,]+)\s*\(([\d.]+)%\)/);
   return m ? `$${Math.round(parseFloat(m[1].replace(/[\s,]/g, ''))).toLocaleString('en-US')} <small class="k">(${m[2]}%)</small>` : esc(dd ?? '–');
 }
+// Zee 2026-12-10: "We would have made X USD this week / this month / last month, if we invested $X at Y lots". Weeks start on Monday, months on
+// the 1st, by the data's server dates; "now" = the last candle of the data. With a balance set, each period is replayed on a fresh account of
+// that size (margin, refused trades, blown) - as if the money went in at the period's start; without one, the plain sum of the trades.
+function periodLines(D) {
+  if (!D.TR || !D.TR.length || !BARS) return '';
+  const now = BARS.t[BARS.t.length - 1], d = new Date(now * 1000);
+  const y = d.getUTCFullYear(), m = d.getUTCMonth(), dow = (d.getUTCDay() + 6) % 7;
+  const wk = Date.UTC(y, m, d.getUTCDate() - dow) / 1000, mo = Date.UTC(y, m, 1) / 1000, lm = Date.UTC(y, m - 1, 1) / 1000;
+  const MON = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const day = (t) => new Date(t * 1000).toISOString().slice(5, 10).replace('-', '/');
+  const lots = parseFloat(CUR.InpLots) || 0.01, bal = ACCT.bal > 0 ? ACCT.bal : 0;
+  const line = (label, from, to, span) => {
+    const tr = D.TR.filter((t) => t.tIn >= from && t.tIn < to && t.tOut <= now);
+    const won = tr.filter((t) => t.pnl > 0).length;
+    let made = tr.reduce((x, t) => x + t.pnl, 0), extra = '';
+    if (bal) {
+      const r = acctReplay(tr, bal, ACCT.lev || 500, lots);
+      made = r.dead ? -bal : r.b - bal;
+      if (r.dead) extra = ` <span class="neg">💀 the account was blown on ${day(r.dead.t)}</span>`;
+      else if (r.refused) extra = ` <span class="k">(${r.refused} trade${r.refused > 1 ? "s" : ""} refused for margin)</span>`;
+    }
+    const inv = bal ? `if we invested $${bal.toLocaleString('en-US')} at ${lots} lots` : `at ${lots} lots`;
+    return `<div class="periodLine"><b>We would have made <span class="${made >= 0 ? 'pos' : 'neg'}">${money(made, 2)}</span> ${label}, ${inv}</b>` +
+      ` <span class="k">· ${span} · ${tr.length} trades, ${won} won${tr.length ? ` (${Math.round(100 * won / tr.length)}%)` : ''}</span>${extra}</div>`;
+  };
+  return `<div class="periodBox">${line('this week', wk, now + 1, `Mon ${day(wk)} – ${day(now)}`)}${line('this month', mo, now + 1, `${MON[m]} 1 – ${day(now)}`)}` +
+    `${line('last month', lm, mo, MON[(m + 11) % 12])}<div class="k" style="margin-top:4px">Tester trades on the data up to ${new Date(now * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC, ` +
+    `counted by entry date${bal ? `; each period replayed on a fresh $${bal.toLocaleString('en-US')} account` : '; set an initial balance and press Apply to replay each period on a real account'}. A hypothesis until MT5 or live fills confirm it.</div></div>`;
+}
 function pOverviewStats(D) {
   const s = stats(D.TR), a = stats(half(D.TR, true)), b = stats(half(D.TR, false)), mt = D.kind === 'mt', R = mt ? D.run.report || {} : {};
   const Y26 = Date.UTC(2026, 0, 1) / 1000 - 3 * 3600, longA = D.TR.length && D.TR[0].tIn < Y26, y26 = stats(D.TR.filter((x) => x.tIn >= Y26));   // a multi-year tester: the first half is years, not Jan – Jun
   let h = !mt && ACCT.bal > 0 ? `<div class="acctCard">💰 <b>Account $${ACCT.bal.toLocaleString('en-US')} · ${esc(CUR.InpLots)} lots · 1:${ACCT.lev}</b><br>${acctHtml()}</div>` : '';
+  if (!mt) h += periodLines(D);
   h += '<div class="cards">';
   h += card(mt ? 'Net profit (MT5 report)' : 'Net profit', money(mt ? R.net ?? s.net : s.net), cls(s.net)) + card('Profit factor', mt ? R.pf ?? s.pf : s.pf) +
        card('Win rate', pct(s.w, s.n)) + card('Trades', `${s.n} <small class="k">(${s.w} won)</small>`);
