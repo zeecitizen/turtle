@@ -428,7 +428,40 @@ function periodLines(D) {
     return `<div class="periodLine"><b>We would have made <span class="${made >= 0 ? 'pos' : 'neg'}">${money(made, 2)}</span> ${label}, ${inv}</b>` +
       ` <span class="k">· ${span} · ${tr.length} trades, ${won} won${tr.length ? ` (${Math.round(100 * won / tr.length)}%)` : ''}</span>${extra}</div>`;
   };
-  return `<div class="periodBox">${line('this week', wk, now + 1, `Mon ${day(wk)} – ${day(now)}`)}${line('this month', mo, now + 1, `${MON[m]} 1 – ${day(now)}`)}` +
+  let big = '';                                                    // Zee 2026-12-10: "For each $1 we invest, we bring back $x / For each $50 ... on average $Y"
+  if (bal) {
+    const all = acctReplay(D.TR.filter((t) => t.tOut <= now), bal, ACCT.lev || 500, lots);
+    const per1 = all.dead ? 0 : all.b / bal;
+    const months = [];                                             // every calendar month, each on a fresh account of the balance
+    const f = new Date(D.TR[0].tIn * 1000);
+    for (let k = 0; ; k++) {                                       // whole months only (this month is still running)
+      const a0 = Date.UTC(f.getUTCFullYear(), f.getUTCMonth() + k, 1) / 1000, a1 = Date.UTC(f.getUTCFullYear(), f.getUTCMonth() + k + 1, 1) / 1000;
+      if (a0 >= mo) break;
+      const r = acctReplay(D.TR.filter((t) => t.tIn >= a0 && t.tIn < a1), bal, ACCT.lev || 500, lots);
+      months.push(r.dead ? 0 : r.b);
+    }
+    const avg = months.length ? months.reduce((x, v) => x + v, 0) / months.length : bal;
+    const blown = months.filter((v) => v === 0).length, up = months.filter((v) => v > bal).length;
+    const first = new Date(D.TR[0].tIn * 1000).toISOString().slice(0, 10);
+    const usd = (v) => '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    big = `<div class="bigLine">For each $1 we invest, we bring back <span class="${per1 >= 1 ? 'pos' : 'neg'}">${usd(per1)}</span></div>` +
+      `<div class="k">$${bal.toLocaleString('en-US')} at ${lots} lots from ${first}, never topped up: ${all.dead ? `💀 blown on ${new Date(all.dead.t * 1000).toISOString().slice(0, 10)}` : `ends at ${usd(all.b)}`}</div>` +
+      `<div class="bigLine">For each $${bal.toLocaleString('en-US')} we invest, we bring back on average <span class="${avg >= bal ? 'pos' : 'neg'}">${usd(avg)}</span> a month</div>` +
+      `<div class="k">each of the ${months.length} whole months since ${first.slice(0, 7)} started on a fresh $${bal.toLocaleString('en-US')} account: ${up} ended up, ${months.length - up - blown} ended down, ` +
+      `<b>${blown} were blown</b> ($0 back)</div>`;
+  }
+  {                                                                  // Zee 2026-12-10: "We risk $X to make $Y, risk reward ratio of our strategy is: 1:2"
+    const T = D.TR.filter((t) => t.tOut <= now && t.sl > 0), W = T.filter((t) => t.pnl > 0), L = T.filter((t) => t.pnl <= 0);
+    const risk = T.length ? T.reduce((x, t) => x + Math.abs(t.en - t.sl), 0) / T.length * lots * 100 : 0;
+    const win = W.length ? W.reduce((x, t) => x + t.pnl, 0) / W.length : 0, loss = L.length ? -L.reduce((x, t) => x + t.pnl, 0) / L.length : 0;
+    const usd = (v) => '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const rr = risk > 0 ? win / risk : 0, wr = T.length ? W.length / T.length : 0, be = win + loss > 0 ? loss / (win + loss) : 1;   // break-even on the losses really taken
+    big += `<div class="bigLine">We risk ${usd(risk)} to make ${usd(win)} · risk : reward of our strategy is <span class="${rr >= 1 ? 'pos' : 'neg'}">1 : ${rr.toFixed(2)}</span></div>` +
+      `<div class="k">at ${lots} lots, ${T.length} trades: the average distance from entry to stop vs the average winning trade. The average loss actually taken was ${usd(loss)} ` +
+      `(1 : ${loss > 0 ? (win / loss).toFixed(2) : '–'} on what really happened). With these wins and losses it needs to win ${(100 * be).toFixed(0)}% of trades to break even; it wins ${(100 * wr).toFixed(1)}%.</div>` +
+      `<hr style="border:0;border-top:1px solid var(--line);margin:8px 0">`;
+  }
+  return `<div class="periodBox">${big}${line('this week', wk, now + 1, `Mon ${day(wk)} – ${day(now)}`)}${line('this month', mo, now + 1, `${MON[m]} 1 – ${day(now)}`)}` +
     `${line('last month', lm, mo, MON[(m + 11) % 12])}<div class="k" style="margin-top:4px">Tester trades on the data up to ${new Date(now * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC, ` +
     `counted by entry date${bal ? `; each period replayed on a fresh $${bal.toLocaleString('en-US')} account` : '; set an initial balance and press Apply to replay each period on a real account'}. A hypothesis until MT5 or live fills confirm it.</div></div>`;
 }
