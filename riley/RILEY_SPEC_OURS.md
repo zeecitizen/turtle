@@ -41,13 +41,15 @@ A = the 15-minute ATR(14) at 09:15 New York.
 
 ## Check against his 9 trades (`py riley/run_rc2.py --his`)
 
-The engine took **the same trade on 3 of 9 days** (T0, T2, T4: same side, fill within 15 minutes of his).
+The engine took **his trade on 2 of 9 days**: T0 and T2, with the same extreme and a fill within a minute of his.
+The runner's printout says 3. The third (T4) only counted because of the 15-minute tolerance: it was an earlier, different short, at a different extreme, and it lost.
 
 | Day | What happened |
 |---|---|
-| T8, T9 | It took an earlier setup that morning (the other side, and it lost), and one trade a day then blocks his. |
-| T1, T6, T7 | We have no level where he had one. On T6 he traded in his 11:00 window; the engine took an earlier long that lost. |
-| T3 | His entry was above the extreme candle itself (a hammer) before any trend-line break. Letting that happen made the engine fire on the first pause every morning, and the match did not improve (still 3 of 9). |
+| T4, T9, T6 | It took an earlier setup that morning, and those lost. With one trade a day, his trade could then not be taken. |
+| T8 | The setup was there (level and big move), but our trend line broke only at 09:46 close, after his entry. The next pause candle gave a risk above 3 A, so it was dropped. The engine later took a losing short. |
+| T1, T7 (and T6) | We have no level where he had one. On T6 he traded in his 11:00 window. |
+| T3 | His entry was above the extreme candle itself (a hammer) before any trend-line break. Letting that happen made the engine fire on the first pause every morning, and the match did not improve. |
 
 ## Results: 4 years of NAS100 / SP500 CFD minute bars (Jan 2023 - Dec 2026, his 9 days removed)
 
@@ -66,19 +68,33 @@ A bar that touches both the stop and the target counts as a loss.
 | Overnight + previous-day levels only | 565 trades, WR 37.2%, **+0.00R**, PF 1.00 | 575 trades, WR 34.8%, -0.14R |
 | Timing + those levels | 280 trades, WR 37.9%, -0.00R | 303 trades, WR 34.0%, -0.16R |
 
-**Breakeven at 2R is a 33.3% win rate before costs.** Costs come to roughly 0.05-0.10R a trade.
+No year is consistently positive. Nasdaq base by year: 2023 -47R, 2024 +19R, 2025 -27R, 2026 -4R.
+The last 20% of the data looks better on Nasdaq (+0.07R to +0.29R a trade), but not on S&P. This was not chased.
 
-Every version therefore wins about as often as chance at 2R, and loses the costs. No year is consistently positive:
-- Nasdaq base by year: 2023 -47R, 2024 +19R, 2025 -27R, 2026 -4R.
-- The last 20% of the data looks better on Nasdaq (+0.07R to +0.29R a trade) but not on S&P. This was not chased.
+### Before costs, and without the bars we could not resolve
+
+These figures come from the scratchpad script, not the runner.
+
+| | Nasdaq BASE | S&P BASE | Nasdaq ON/PD | S&P ON/PD |
+|---|---|---|---|---|
+| Net per trade | -0.07R | -0.12R | +0.00R | -0.14R |
+| **Gross (no fee, spread, slip)** | **-0.01R** | **+0.07R** | **+0.06R** | **+0.07R** |
+| Measured cost per trade | 0.06R | 0.20R | 0.06R | 0.20R |
+| Risk < 0.5 A (few trades) | 29 tr, gross -0.24R | 40 tr, -0.29R | 21 tr, -0.24R | 39 tr, -0.50R |
+| Net with the ~6% ambiguous bars left out | -0.00R | -0.05R | +0.08R | -0.06R |
+
+- On S&P, the $2 micro fee is 0.4 points against stops of about 8 points, so costs eat a small gross edge. Full-size ES would cost about half as much in R, which still leaves it near zero.
+- The ambiguous bars were all booked as losses. The truth lies between the two net rows. A 1-minute replay cannot settle them, which is a job for real ticks.
 
 ## What this says
 
-- Translated mechanically and faithfully, the method has **no edge on our data**, before real execution, which only costs more.
+- Translated mechanically and faithfully, the method shows at most a **thin gross edge (0 to +0.07R a trade)**, and costs take all of it. This is a Python hypothesis on bars, not a result.
 - His results come from what the rules cannot capture:
   - which mornings he skips
   - which level he trusts
   - when he waits past the first setup (the engine takes the first setup; he often took a later one)
   - discretionary management that turns some 2R trades into 3-4R
 - These are showcased winners. A video of 10 winners says nothing about the losers.
-- A next step would need new information, not more tuning, for example his full trade log, or a live-stream day-by-day record of the trades he skipped.
+- A next step would need new information, not more tuning:
+  - his full trade log, or his live-stream days including the losses and the skipped mornings;
+  - or an MT5 tick replay of the ON/PD Nasdaq variant, the only one near breakeven, to settle the ambiguous bars with real execution.
