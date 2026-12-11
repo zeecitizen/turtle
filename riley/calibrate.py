@@ -43,6 +43,7 @@ def audit(row, data, cfg):
     E, S = E - basis, S - basis
     T = None if T is None else T - basis
     zone = None if zone is None else (zone[0] - basis, zone[1] - basis)
+    t930 = at(day, "09:30")
     jt = int(np.searchsorted(bid.t, at(day, when)))
     H, L, O, C = bid.h, bid.l, bid.o, bid.c
     # entry bar: the bar nearest his chart time whose range crosses E from the losing side
@@ -55,7 +56,6 @@ def audit(row, data, cfg):
     jx = j0 + int(np.argmin(L[j0:je]) if q > 0 else np.argmax(H[j0:je]))
     X = float(L[jx] if q > 0 else H[jx])
     # engine context
-    t930 = at(day, "09:30")
     k15 = int(np.searchsorted(m15.t, t930)) - 1
     jo = int(np.searchsorted(bid.t, t930))
     zones, A = rc.zone_map(m15, k15, float(bid.c[jo - 1]), cfg, ts)
@@ -66,7 +66,7 @@ def audit(row, data, cfg):
     ix = int(np.searchsorted(m5.t, bid.t[jx], side="right")) - 1
     for ic in range(ix - 2, ix + 3):
         ia = ic - 2
-        if ia < 1:
+        if ia < 1 or m5.t[ia] < t930:                          # IMP: the three bars must lie inside the session
             continue
         V = m5.atr[ia - 1]
         d = (m5.c[ic] - m5.o[ia]) * (-q)                      # move INTO the level, positive when against his side
