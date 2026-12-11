@@ -147,3 +147,6 @@ data/gold_futures_ticks/
 
 # Turtle TV UHV gold instance: a generated mirror of monitor/TurtleTVUHV (see gold_instance.py)
 monitor/TurtleTVGold/
+riley/data/
+riley coleman strategy/*.pdf
+riley/results.json
