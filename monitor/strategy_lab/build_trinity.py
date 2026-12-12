@@ -22,7 +22,7 @@ def setdef(txt, name, val):
 
 
 def engine(src_file, P, tf, magic, title, defaults, comment_fix=None):
-    src = (M / src_file).read_text(encoding='utf-8').replace('\ufeff', '')
+    src = ((M.parent / 'VSISA' / 'mt5' / src_file) if (M.parent / 'VSISA' / 'mt5' / src_file).exists() else (M / src_file)).read_text(encoding='utf-8').replace('\ufeff', '')
     body, names = prefix_engine(src, P)
     tfv = f'{P}InpTF'
     body = (body.replace('PeriodSeconds()', f'PeriodSeconds({tfv})').replace('PERIOD_CURRENT', tfv)

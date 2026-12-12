@@ -44,7 +44,7 @@ for model in candidates:
 if result is None:
     raise last_err
 
-out_dir = os.path.join(ROOT, "_vsa_transcripts")
+out_dir = os.path.join(ROOT, "..", "VSISA", "course", "vsa_transcripts_first_pass")
 os.makedirs(out_dir, exist_ok=True)
 out_path = os.path.join(out_dir, "part01.txt")
 with open(out_path, "w", encoding="utf-8") as f:

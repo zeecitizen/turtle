@@ -100,7 +100,8 @@ def use_terminal(key: str):
 
 
 def deploy(name: str) -> bool:
-    src = REPO_MQ5 / f"{name}.mq5"
+    src = next((d / f"{name}.mq5" for d in (REPO_MQ5, REPO_MQ5.parent / "VSISA" / "mt5") if (d / f"{name}.mq5").exists()),
+               REPO_MQ5 / f"{name}.mq5")   # VSISA's own EAs live in VSISA/mt5
     if not src.exists():
         print(f"  {name}: NO SOURCE at {src}")
         return False

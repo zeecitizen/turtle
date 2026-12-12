@@ -6,7 +6,7 @@ sys.argv = [sys.argv[0]]
 from build_svh_diamond import prefix_engine   # (importing rebuilds svh_diamond files unchanged)
 
 M = Path(r'C:\Users\zeesh\turtle\mt5')
-src = (M / 'VSISA_Pullbacks.mq5').read_text(encoding='utf-8').replace('\ufeff', '')
+src = (M.parent / 'VSISA' / 'mt5' / 'VSISA_Pullbacks.mq5').read_text(encoding='utf-8').replace('\ufeff', '')
 body, names = prefix_engine(src, 'P_')
 tfv = 'P_InpTF'
 body = (body.replace('PeriodSeconds()', f'PeriodSeconds({tfv})').replace('PERIOD_CURRENT', tfv)

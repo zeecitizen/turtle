@@ -150,3 +150,11 @@ monitor/TurtleTVGold/
 riley/data/
 riley coleman strategy/*.pdf
 riley/results.json
+
+# VSISA/ (everything VSISA moved there 2026-12-12): the runtime and result files ignored under monitor/ before
+VSISA/paper_trader/vsisa_live.json
+VSISA/research/_*.csv
+VSISA/research/_*.json
+VSISA/research/_*.out
+VSISA/research/_*.txt
+VSISA/course/_vsa_audio/

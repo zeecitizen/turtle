@@ -401,7 +401,7 @@ REM   Writes monitor\forward_test_*.json. Useful diagnostic, no real trading.
 REM   WhatsApp notifications to Shano ([shano-number]@c.us) on fills. Reads
 REM   turtle_fills.csv tail.
 
-"%ENSURE%" vsisa_paper_trader.py
+"%ENSURE%" ..\VSISA\paper_trader\vsisa_paper_trader.py
 REM   Separate VSISA paper-trade strategy (no real money). Independent of EA.
 
 "%ENSURE%" vscode_watchdog.py

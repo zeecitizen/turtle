@@ -30,7 +30,7 @@ safe to attach · **BUILT** = exists, not attached · **TEST** = test copy, neve
 | Saad 5-min | `Saad_strategy_5min.mq5` | 88320 | v1.01 (2026-10-13) | XAUUSD M5 | READY, demo first: SELL ONLY, small edge |
 | Small-account tiers | `EA_20USD … EA_200USD.mq5` | 88310–88314 | v1.14 base (2026-10-12) | XAUUSD M15 | READY ($80+ only) |
 | Saad (M5 original) | `Saad_strategy.mq5` | 88301 | v4.03 (2026-10-11) | XAUUSD M5 | RETIRED by the 15-min |
-| VSISA | `VSISA.mq5` (+ 4 `Vsisa*.mqh` model files) | 88201 | **v1.30** (2026-10-14) | XAUUSD M5 | READY: ML filters ON + live status panel |
+| VSISA | `VSISA/mt5/VSISA.mq5` (moved 2026-12-12; + 4 `Vsisa*.mqh` model files, still in `mt5/`) | 88201 | **v1.30** (2026-10-14) | XAUUSD M5 | READY: ML filters ON + live status panel |
 | **saad_vsisa_hybrid** | `saad_vsisa_hybrid.mq5` (+ `saad_vsisa_hybrid_saad.mqh` + 4 `Vsisa*.mqh`) | 88350 Saad part · 88351 VSISA part | **v1.00** (2026-10-14) | XAUUSD **M5** (Saad part reads M15 itself) | READY, demo first; do not run beside Saad 15-min / VSISA on the same account (it already trades both) |
 | **saad_vsisa_diamond_hybrid** | `saad_vsisa_diamond_hybrid.mq5` (+ `svd_saad.mqh`, `svd_diamond.mqh`, 4 `Vsisa*.mqh`) | 88360 Saad · 88361 VSISA · 88362 Diamond | **v1.00** (2026-10-14) | XAUUSD **M5** | READY, demo first: bigger drawdown (15%) than saad_vsisa_hybrid |
 | **Trinity_1min** | `Trinity_1min.mq5` (+ `TriSaad.mqh`, `TriVsisa.mqh`, `TriDia.mqh`, 4 `Vsisa*.mqh`) | 88370 Saad · 88371 VSISA · 88372 Diamond | **v1.00** (2026-10-14) | XAUUSD **M1**, 0.01 lots | READY, demo first: ~$15/day at 0.01 lots on $500 |
@@ -38,7 +38,7 @@ safe to attach · **BUILT** = exists, not attached · **TEST** = test copy, neve
 | Saad 1-min | `Saad_strategy_1min.mq5` (+ `monitor/saad_compare/tv_bars_bridge.py`) | 88305 | v1.39 (2026-10-18) | XAUUSD **M15** (M1 still works) | MIRROR of the TradingView chart: trades on the chart's own candles (bridge must run) - **83 of 83** chart trades on Blueberry Oct 12-15. Settings still REFUSED on long periods (Axi TK Sep 15 - Oct 15 -$53,632) - demo only |
 | **FractalBreakout** | `FractalBreakout.mq5` | 88410 | **v1.00** (2026-10-15) | XAUUSD **M5** | TEST, do not attach: Williams Fractals (25) breakout + trailing stop. Beats a no-rules control at every trail, but most of the profit was Jan–Mar |
 | **bread_winner** | `bread_winner.mq5` (+ `bread_saad/vsisa/dia/pb/vsisa2.mqh`, 4 `Vsisa*.mqh`) | 88390–88395 (shots 88393, Diamond 88392) | **v1.03** (2026-10-14) | XAUUSD, any chart | READY, demo first: ONE ~$11.5 shot per Pakistan day; ~92% of weekdays bread (88% random delay), ~1 in 15 red |
-| VSISA_Pullbacks | `VSISA_Pullbacks.mq5` | 88202 | v1.00 (2026-09-17) | XAUUSD | BUILT |
+| VSISA_Pullbacks | `VSISA/mt5/VSISA_Pullbacks.mq5` (moved 2026-12-12) | 88202 | v1.00 (2026-09-17) | XAUUSD | BUILT |
 | ZeeUHV_Diamond | `ZeeUHV_Diamond.mq5` | 88154 | v1.27 (2026-09-29) | XAUUSD M1 | BUILT |
 | BasedOnLaws | `BasedOnLaws.mq5` | 88184 | v1.44 (file) / v1.43 ledger (2026-08-28) | XAUUSD M1 | BUILT |
 | ZeeUHV (main, old) | `ZeeUHV.mq5` | 88094 | v1.62 (2026-08-23) | XAUUSD M1 | RETIRED |

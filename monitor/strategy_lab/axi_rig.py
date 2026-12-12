@@ -10,6 +10,7 @@ from pathlib import Path
 
 RIG = Path(r"C:\mt5_rig_axi")
 SRC = Path(r"C:\Users\zeesh\turtle\mt5")
+SRC_DIRS = (SRC, Path(r"C:\Users\zeesh\turtle\VSISA\mt5"))   # VSISA's own EAs live in VSISA/mt5 since 2026-12-12
 RIGS = {"axi": r"C:\mt5_rig_axi", "axi2": r"C:\mt5_rig_axi2", "axi3": r"C:\mt5_rig_axi3", "axi4": r"C:\mt5_rig_axi4",
         "axi5": r"C:\mt5_rig_axi5", "axi6": r"C:\mt5_rig_axi6", "axi7": r"C:\mt5_rig_axi7",
         "bb": r"C:\mt5_rig_bb", "pxbt": r"C:\mt5_rig_pxbt",
@@ -66,17 +67,27 @@ def use(rig):
     RIG = Path(RIGS.get(rig, rig))
 
 
+def _src(ea):
+    """the EA's .mq5: mt5/ first, then VSISA/mt5/"""
+    return next((d / f"{ea}.mq5" for d in SRC_DIRS if (d / f"{ea}.mq5").is_file()), SRC / f"{ea}.mq5")
+
+
+def _inc(source, inc):
+    """an #include "x.mqh": next to the EA first, then mt5/"""
+    return next((d / inc for d in (source.parent, SRC) if (d / inc).is_file()), source.parent / inc)
+
+
 def compile_ea(ea, rig=None):
     R = _R(rig)
-    source = SRC / f"{ea}.mq5"
+    source = _src(ea)
     expert_dir = R / "MQL5" / "Experts"
     rig_source = expert_dir / source.name
     output = expert_dir / f"{ea}.ex5"
     log = R / "compile.log"
     shutil.copy2(source, rig_source)
     for inc in re.findall(r'#include\s+"([^"]+)"', source.read_text(encoding="utf-8", errors="ignore")):   # the EA's own .mqh files (MlxFeatures.mqh) travel with it
-        if (SRC / inc).is_file():
-            shutil.copy2(SRC / inc, expert_dir / inc)
+        if _inc(source, inc).is_file():
+            shutil.copy2(_inc(source, inc), expert_dir / inc)
     output.unlink(missing_ok=True)
     log.unlink(missing_ok=True)
     try:
@@ -102,11 +113,12 @@ def compile_ea(ea, rig=None):
 def ea_defaults(ea):
     """Every `input` default straight from the source, so nothing is left to the cache."""
     out = {}
-    src = (SRC / f"{ea}.mq5").read_text(encoding="utf-8", errors="ignore")
+    source = _src(ea)
+    src = source.read_text(encoding="utf-8", errors="ignore")
     # inputs declared in local include files too (engine .mqh): unpinned, MT5 reuses the LAST run's values
     for inc in re.findall(r'^#include\s+"([^"]+\.mqh)"', src, re.M):
-        if (SRC / inc).exists():
-            src = (SRC / inc).read_text(encoding="utf-8", errors="ignore") + "\n" + src
+        if _inc(source, inc).exists():
+            src = _inc(source, inc).read_text(encoding="utf-8", errors="ignore") + "\n" + src
     for m in re.finditer(r"^input\s+\w+\s+(\w+)\s*=\s*([^;]+);", src, re.M):
         v = m.group(2).strip().strip('"')
         out[m.group(1)] = {"PERIOD_M1": "1", "PERIOD_M5": "5", "PERIOD_M15": "15", "PERIOD_M30": "30", "PERIOD_H1": "16385"}.get(v, v)

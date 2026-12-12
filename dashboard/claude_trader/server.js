@@ -1623,11 +1623,11 @@ hr { border: none; border-top: 1px solid #25304a; margin: 32px 0; }
   // Zee, 2026-09-10: "create ... a button that leads to a new page called VSISA ...
   // Draw the expected setup and write the rules 1 by 1 ... Draw every setup taken by
   // our EA VSISA. so i can visually inspect it".
-  // Built on demand by monitor/build_vsisa_page.py (~21 s for 126 cards, ~8 MB of
+  // Built on demand by VSISA/dashboard/build_vsisa_page.py (~21 s for 126 cards, ~8 MB of
   // embedded PNGs), then cached — same pattern as /today-setups, and for the same
   // reason: far too slow to redraw on every click.
   if (url === '/vsisa') {
-    const outFile = path.join(__dirname, '..', 'reviews', 'vsisa.html');
+    const outFile = path.join(__dirname, '..', '..', 'VSISA', 'dashboard', 'vsisa_review.html');
     const STALE_MS = 15 * 60 * 1000;
     const fresh = () => {
       try { return Date.now() - fs.statSync(outFile).mtimeMs < STALE_MS; }
@@ -1646,7 +1646,7 @@ hr { border: none; border-top: 1px solid #25304a; margin: 32px 0; }
     };
     if (fresh()) { serve(); return; }
     if (global.__vsisaBuilding) { global.__vsisaBuilding.then(serve, serve); return; }
-    const script = path.join(__dirname, '..', '..', 'monitor', 'build_vsisa_page.py');
+    const script = path.join(__dirname, '..', '..', 'VSISA', 'dashboard', 'build_vsisa_page.py');
     global.__vsisaBuilding = new Promise((resolve) => {
       const { execFile } = require('child_process');
       execFile(PY_EXE, [script, '--out', outFile],
@@ -3322,7 +3322,7 @@ hr { border: none; border-top: 1px solid #25304a; margin: 32px 0; }
   // URL rather than being deleted: it is still the only view of that experiment.
   if (url === '/vsisa-paper') {
     try {
-      const htmlPath = path.join(__dirname, 'vsisa.html');
+      const htmlPath = path.join(__dirname, '..', '..', 'VSISA', 'dashboard', 'vsisa_paper.html');
       const html = fs.readFileSync(htmlPath, 'utf8');
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
       res.end(html);
@@ -3333,13 +3333,13 @@ hr { border: none; border-top: 1px solid #25304a; margin: 32px 0; }
     return;
   }
 
-  // VSISA API - live state from monitor/vsisa_live.json
+  // VSISA API - live state from VSISA/paper_trader/vsisa_live.json
   if (url === '/api/vsisa') {
     try {
-      const vsisaPath = 'C:\\Users\\zeesh\\turtle\\monitor\\vsisa_live.json';
+      const vsisaPath = 'C:\\Users\\zeesh\\turtle\\VSISA\\paper_trader\\vsisa_live.json';
       const data = fs.existsSync(vsisaPath) ? JSON.parse(fs.readFileSync(vsisaPath, 'utf8')) : { error: 'vsisa_live.json missing' };
       // Read backtest report summary if available
-      const cfgPath = 'C:\\Users\\zeesh\\turtle\\monitor\\strategy_lab\\vsisa_live_config.json';
+      const cfgPath = 'C:\\Users\\zeesh\\turtle\\VSISA\\paper_trader\\vsisa_live_config.json';
       if (fs.existsSync(cfgPath)) {
         try { data.backtest = JSON.parse(fs.readFileSync(cfgPath, 'utf8')).stats; } catch {}
       }
@@ -3372,7 +3372,7 @@ hr { border: none; border-top: 1px solid #25304a; margin: 32px 0; }
     try {
       const livePath = 'C:\\Users\\zeesh\\turtle\\monitor\\london_sajid_live.json';
       const lbBtPath = 'C:\\Users\\zeesh\\turtle\\monitor\\strategy_lab\\_london_breakout_results.json';
-      const vsisaBtPath = 'C:\\Users\\zeesh\\turtle\\monitor\\strategy_lab\\_vsisa_m5_proper_results.json';
+      const vsisaBtPath = 'C:\\Users\\zeesh\\turtle\\VSISA\\research\\_vsisa_m5_proper_results.json';
       const nyBtPath = 'C:\\Users\\zeesh\\turtle\\monitor\\strategy_lab\\_ny_breakout_results.json';
       const data = fs.existsSync(livePath) ? JSON.parse(fs.readFileSync(livePath, 'utf8')) : { error: 'live state missing — daemon not running?' };
       data.backtest = {};

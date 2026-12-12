@@ -45,7 +45,7 @@ hdr = ('//+------------------------------------------------------------------+\n
 print(f'engine: {len(names)} names prefixed')
 
 # ---- 2. the hybrid EA -------------------------------------------------------------------------------------------
-v = (M / 'VSISA.mq5').read_text(encoding='utf-8').replace('\ufeff', '')
+v = (M.parent / 'VSISA' / 'mt5' / 'VSISA.mq5').read_text(encoding='utf-8').replace('\ufeff', '')
 
 
 def rep(a, b):
