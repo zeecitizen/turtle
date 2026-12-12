@@ -1,5 +1,5 @@
 {
- "name": "STARTER - basic UHV, no filters (10761 trades)",
+ "name": "STARTER - basic UHV, no filters",
  "inputs": {
   "InpUhvMode": "0",
   "InpUhvMinLaws": "0",
@@ -591,16 +591,6 @@
  },
  "ds": "year1",
  "mode": "ea",
- "result": {
-  "n": 10761,
-  "net": -29846.69,
-  "pf": 0.353,
-  "wr": 98.1,
-  "avg_loss": -228.37,
-  "worst_loss": -869.0,
-  "dd": 29970.67,
-  "ret_dd": -0.9958632922490223
- },
  "lab": {},
  "lab_describe": "",
  "note": "Starter: 12-09-37's entry, stop/target and detection with EVERY loss filter, session gate, spread cap, harvest rule and range box switched off. Only the one-trade-at-a-time rule remains (it blocks 14,933 of the 25,694 setups). Add filters from here. Tester estimate.",

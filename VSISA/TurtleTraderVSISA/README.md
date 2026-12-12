@@ -44,7 +44,7 @@ Build of 2026-12-12:
 - **The feed is Blueberry.** VSISA was tuned and validated on **Axi**'s XAUUSD.pro feed, and the broker feed changed its results
   before (same EA, 17 Sep to 8 Oct: Axi positive, Blueberry −$801). Axi XAUUSD.pro ticks for Jan–Oct 2026 exist in the Axi terminal if
   that feed is wanted.
-- **The EUR/USD settings do not transfer.** Only `STARTER` was copied, and on gold it loses heavily: on the page 9,816 trades, 24.4% wins, −$303,587 at 1 lot (PF 0.89).
+- **The EUR/USD settings do not transfer.** Only `STARTER` was copied, and on gold it loses heavily: on the page 19,900 trades, 94.1% wins, −$658,822 at 1 lot (PF 0.03): many tiny wins, a few huge losses.
   Its stops and targets were sized in EUR/USD pips; here a pip is $0.10 of gold against a $0.18 median spread. Gold needs its own geometry.
 - **Deploy is switched off in this copy** (`deploy.py` refuses): its pips are gold-scaled and no EA reads them yet, so a deploy would
   push a EUR/USD EA with gold numbers to the PXBT trading terminal. The other MT5 tools (`make_ea_from_settings.py`, `mt5_parity.py`,
