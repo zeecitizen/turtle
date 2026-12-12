@@ -16,6 +16,15 @@ are the next thing to build into it.
 2. Open http://127.0.0.1:8776/.
 3. The first time after a data build, load `/api/uhv_setups?ds=year1` once (about 1 minute).
 
+## The chart: 5-minute candles
+
+Zee, 2026-12-12: *"i think this strategy runs on 5 minute timeframe.. so can you switch the chart to that?"*
+
+The chart opens on **5-minute candles** (66,799 for 2026). The **5 min / 1 min** switch next to the title is remembered by the browser.
+The server joins the 1-minute candles (`/api/bars?ds=year1&tf=5`), recomputes ADX / ATR on them, and shows volume as ticks per 5 minutes.
+**The tester itself still runs on the 1-minute candles and the real ticks.** Each trade, setup and event is drawn on the 5-minute
+candle that holds it. When VSISA's own rules are built, they will read the 5-minute candles.
+
 ## The data: Blueberry XAUUSD real ticks, 2026
 
 `py VSISA/TurtleTraderVSISA/build_xauusd.py [--from 2026-01-01] [--to ...]` (stop the server first) builds `simdata/` from the

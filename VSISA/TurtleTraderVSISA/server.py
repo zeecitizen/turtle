@@ -1150,18 +1150,38 @@ def _utc(e):
 _BARS = {}
 
 
-def bars_json(ds="year"):
-    """The M15 candles of a dataset ('year' = the Blueberry MT5 candles the EA trades on, 'tv' = TradingView's own candles), UTC, with ADX / ATR."""
-    if ds not in _BARS:
+def bars_json(ds="year", tf=1):
+    """The M15 candles of a dataset ('year' = the Blueberry MT5 candles the EA trades on, 'tv' = TradingView's own candles), UTC, with ADX / ATR.
+    Turtle Trader VSISA: tf=5 -> the 1-minute candles joined into 5-minute ones (VSISA is an M5 method; Zee 2026-12-12 "switch the chart to
+    that"). Display only: the tester still runs on the 1-minute candles and the ticks; the page puts each event on the 5-minute candle holding it."""
+    key = ds if tf == 1 else f"{ds}@{tf}"
+    if key not in _BARS:
         D = sim.data(ds)
+        if tf > 1:
+            D = _join_bars(D, tf * 60)
         if ds in ("m1x", "m5x"):                           # 4 years of 1-minute candles is too much to draw: the chart shows 2026 (the tools use all of it)
             i0 = int(np.searchsorted(D["t15"], 1767225600))
             D = {k: (v[i0:] if k in ("t15", "o15", "h15", "l15", "c15", "adx", "atr") else v) for k, v in D.items()}
         r2 = lambda a: [round(float(x), 5) for x in a]          # TurtleTVUHV: EUR/USD needs 5 decimals
-        _BARS[ds] = json.dumps({"ds": ds, "t": [_utc(x) for x in D["t15"]], "o": r2(D["o15"]), "h": r2(D["h15"]), "l": r2(D["l15"]), "c": r2(D["c15"]),
+        _BARS[key] = json.dumps({"ds": ds, "tf": tf, "t": [_utc(x) for x in D["t15"]], "o": r2(D["o15"]), "h": r2(D["h15"]), "l": r2(D["l15"]), "c": r2(D["c15"]),
                                 "adx": r2(D["adx"]), "atr": [round(float(x), 6) for x in D["atr"]], "v": [int(x) for x in D["v1"]] if "v1" in D else [],   # TurtleTVUHV: tick volume per minute
                                 "ticks_until": _utc(int(D["ticks_until"][0])) if "ticks_until" in D else None}, separators=(",", ":"))
-    return _BARS[ds]
+    return _BARS[key]
+
+
+def _join_bars(D, sec):
+    """1-minute candles -> sec-second candles (open = first, high = max, low = min, close = last, volume = sum of ticks), ADX / ATR on the new candles"""
+    t = np.asarray(D["t15"], dtype=np.int64)
+    g = (t // sec) * sec
+    first = np.r_[0, np.flatnonzero(np.diff(g)) + 1]
+    last = np.r_[first[1:], len(t)] - 1
+    o, c = np.asarray(D["o15"])[first], np.asarray(D["c15"])[last]
+    h, l = np.maximum.reduceat(np.asarray(D["h15"]), first), np.minimum.reduceat(np.asarray(D["l15"]), first)
+    atr, adx = sim._atr_adx(o, h, l, c, 14)
+    out = {"t15": g[first], "o15": o, "h15": h, "l15": l, "c15": c, "adx": adx, "atr": atr}
+    if "v1" in D:
+        out["v1"] = np.add.reduceat(np.asarray(D["v1"]), first)
+    return out
 
 
 # ---------- TurtleTVUHV: Zee's UHV Diamond (ZeeUHV_Diamond v1.27 rules = TriDia / DiamondEngineM1, OANDA off -> PrimeXBT tick volume) ----------
@@ -2813,7 +2833,7 @@ class H(BaseHTTPRequestHandler):
         if u.path == "/api/uhv_setups":
             return self.send(200, uhv_setups((q.get("ds") or ["year1"])[0]).encode("utf-8"))
         if u.path == "/api/bars":
-            return self.send(200, bars_json((q.get("ds") or ["year"])[0]))
+            return self.send(200, bars_json((q.get("ds") or ["year"])[0], 5 if (q.get("tf") or ["1"])[0] == "5" else 1))
         if u.path == "/api/validation":                  # Exit Lab's Validation: every scan suggestion, tested in the tester and in MT5 (validation_run.py)
             VF = HERE / "simdata" / "validation.json"
             data = json.loads(VF.read_text(encoding="utf-8")) if VF.exists() else {"rows": [], "count": 0, "of": 0}

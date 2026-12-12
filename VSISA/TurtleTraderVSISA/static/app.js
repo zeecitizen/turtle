@@ -24,7 +24,10 @@ let EXPORT_BUSY = false, EXPORT_PENDING = null, EXPORT_TIMER = null, EXPORT_PROG
 let SEL = null, TAB = { tt: 'overview', mt: 'overview' }, firstView = true, simTimer = null, simSeq = 0, settingsTouched = false, tvKey = null, ASK = [];
 const show = { trades: true, ghosts: true, setups: false, skips: false, mt5: false };
 const SRC = { ds: 'm15', mode: 'ea' }, BARSET = {};                // the Turtle TV Tester's candles and rules
-async function getBars(ds) { if (!BARSET[ds]) BARSET[ds] = await api('/api/bars?ds=' + ds); return BARSET[ds]; }
+// Turtle Trader VSISA: the chart's timeframe (Zee 2026-12-12: VSISA runs on 5-minute candles). The tester still runs minute by minute on
+// the ticks; every trade / setup / event is drawn on the candle holding its time (barIdx). Kept in the browser; the switch reloads the page.
+const CHART_TF = localStorage.getItem('vsisaChartTf') === '1' ? 1 : 5, TFS = CHART_TF * 60, fl = (t) => Math.floor(t / TFS) * TFS;
+async function getBars(ds) { if (!BARSET[ds]) BARSET[ds] = await api('/api/bars?ds=' + ds + '&tf=' + CHART_TF); return BARSET[ds]; }
 function mt5Period(ds = SRC.ds) { return ds === 'm5x' ? 'M5' : ds === 'year1' || ds === 'm1x' ? 'M1' : 'M15'; }
 
 // ---------- helpers ----------
@@ -105,7 +108,8 @@ async function drawCamel() {
   const cu = typeof CUR !== 'undefined' && CUR ? CUR : {}, key = `${cu.InpDetCamPiv || ''}|${cu.InpDetCamConfirm || ''}|${cu.InpDetCamBoth || ''}`;
   if (!CAMEL || CAMEL_KEY !== key) { try { CAMEL = await api(`/api/uhv_camel?ds=year1&piv=${encodeURIComponent(cu.InpDetCamPiv || '')}&confirm=${encodeURIComponent(cu.InpDetCamConfirm || '')}&both=${encodeURIComponent(cu.InpDetCamBoth || '')}`); CAMEL_KEY = key; } catch (e) { return; } }
   if (!camS) camS = chart.addSeries(LW.LineSeries, { lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, lineType: 2 });
-  camS.setData(CAMEL.pts.map(([t, v, c]) => ({ time: L(t), value: v, color: c })));
+  const cp = new Map(); for (const [t, v, c] of CAMEL.pts) cp.set(fl(t), [v, c]);   // one point per candle on the chart's timeframe
+  camS.setData([...cp].map(([t, [v, c]]) => ({ time: L(t), value: v, color: c })));
 }
 // TurtleTVUHV: Zee's UHV Diamond setups (ZeeUHV_Diamond v1.27 rules, PrimeXBT tick volume) - one arrow on the breakout candle
 // (the setup fires at the close of that candle), green below for a buy, red above for a sell; a star = the EA v1.27 itself would take it,
@@ -117,7 +121,7 @@ async function drawUhv() {
   const res = {}; ((UHVT && UHVT.trades) || []).forEach((r) => { res[r.t] = r; });
   const mk = UHV.setups.map((s) => { const r = res[s.t], won = r && r.pips > 0;      // the arrow's colour = the round's result (green won, red lost)
     const tag = s.royal ? '★ ROYAL ' : s.ea ? '★ EA ' : '';
-    return { time: L(s.t - 60), position: s.side > 0 ? 'belowBar' : 'aboveBar', shape: s.side > 0 ? 'arrowUp' : 'arrowDown', size: s.ea ? 3 : 2,
+    return { time: L(fl(s.t - 60)), position: s.side > 0 ? 'belowBar' : 'aboveBar', shape: s.side > 0 ? 'arrowUp' : 'arrowDown', size: s.ea ? 3 : 2,
       color: !r ? '#9e9e9e' : won ? '#00e676' : '#ff1744',
       text: tag + (s.side > 0 ? 'BUY ' : 'SELL ') + (r ? (won ? '✓ +' : '✗ ') + r.pips.toFixed(1) : '') }; });
   if (UHVM) UHVM.setMarkers(mk); else UHVM = LW.createSeriesMarkers(candles, mk);
@@ -154,7 +158,7 @@ function pUhvOverview() {
   <h4 style="margin:12px 0 4px">By month (one at a time)</h4><table class="tbl"><tr><th>month</th><th>rounds</th><th>win rate</th><th>net</th></tr>${mrows}</table>`;
 }
 function drawEmas() {
-  if (!TT || !TT.ef) return;
+  if (!TT || !TT.ef || TT.ef.length !== BARS.t.length) return;   // the EMAs are per 1-minute candle
   emaF.setData(BARS.t.map((t, i) => ({ time: L(t), value: TT.ef[i] })));
   emaS.setData(BARS.t.map((t, i) => ({ time: L(t), value: TT.es[i] })));
   if (adxLine) { adxS.removePriceLine(adxLine); adxLine = null; }   // TurtleTVUHV: no ADX line on the volume pane
@@ -342,7 +346,7 @@ function legend(i) {
 // ---------- ask Claude about one trade ----------
 function tradeContext(t) {
   const B = BARS, a = Math.max(0, t.biIn - 60), b = Math.min(B.t.length - 1, t.biOut + 10), P = (i) => fullFmt(L(B.t[i]));
-  const candles = []; for (let i = a; i <= b; i++) candles.push([P(i), +f2(B.o[i]), +f2(B.h[i]), +f2(B.l[i]), +f2(B.c[i]), TT.ef ? +f2(TT.ef[i]) : null, TT.es ? +f2(TT.es[i]) : null, +f1(B.adx[i]), +f2(B.atr[i]), i === t.biIn ? 'ENTRY' : i === t.biOut ? 'EXIT' : '']);
+  const candles = []; for (let i = a; i <= b; i++) candles.push([P(i), +f2(B.o[i]), +f2(B.h[i]), +f2(B.l[i]), +f2(B.c[i]), TT.ef && TT.ef.length === B.t.length ? +f2(TT.ef[i]) : null, TT.es && TT.es.length === B.t.length ? +f2(TT.es[i]) : null, +f1(B.adx[i]), +f2(B.atr[i]), i === t.biIn ? 'ENTRY' : i === t.biOut ? 'EXIT' : '']);
   const evs = []; for (let i = a; i <= b; i++) for (const e of TT.EVB.get(i) || []) evs.push({ at: P(i), type: e.type, side: e.side, price: e.price, sl: e.sl, v1: e.v1, v2: e.v2, text: e.text, num: e.num });
   let setup = null; for (let i = t.biIn; i >= Math.max(0, t.biIn - 8) && !setup; i--) for (const e of TT.EVB.get(i) || []) if (e.type === 'setup' && e.side === t.side) { setup = { at: P(i), kind: KIND(Math.round(e.v2), e.side), high: B.h[i], low: B.l[i], open: B.o[i], close: B.c[i], break_level: e.v1 }; break; }
   const same = (f) => { const s = TT.TR.filter(f), w = s.filter((x) => x.pnl > 0).length; return { trades: s.length, win_rate: s.length ? Math.round(100 * w / s.length) + '%' : '-', net: Math.round(s.reduce((q, x) => q + x.pnl, 0)) }; };
@@ -1232,7 +1236,7 @@ document.addEventListener('change', (e) => {
 async function setSource() {
   const ds = $('#srcDs').value, mode = $('#srcMode').value, keep = chart.timeScale().getVisibleRange();
   SRC.mode = mode;
-  $('#brandTf').textContent = "XAUUSD · Blueberry ticks · 1 min";
+  $('#brandTf').textContent = `XAUUSD · Blueberry ticks · ${CHART_TF} min`;
   if (ds !== SRC.ds) {
     SRC.ds = ds; BARS = await getBars(ds); drawBars(); TT = null; MT = null;
   }
@@ -1338,7 +1342,7 @@ function askContext() {
   const n = BARS.t.length, vr = chart.timeScale().getVisibleLogicalRange();
   const a = Math.max(0, Math.floor(vr ? vr.from : n - 80)), b = Math.min(n - 1, Math.ceil(vr ? vr.to : n - 1));
   const step = Math.max(1, Math.ceil((b - a + 1) / 150)), cs = [];
-  for (let i = a; i <= b; i += step) cs.push({ time: fullFmt(L(BARS.t[i])), o: BARS.o[i], h: BARS.h[i], l: BARS.l[i], c: BARS.c[i], ema_fast: +f2(TT.ef[i]), ema_slow: +f2(TT.es[i]), adx: BARS.adx[i] });
+  for (let i = a; i <= b; i += step) cs.push({ time: fullFmt(L(BARS.t[i])), o: BARS.o[i], h: BARS.h[i], l: BARS.l[i], c: BARS.c[i], ema_fast: TT.ef && TT.ef.length === BARS.t.length ? +f2(TT.ef[i]) : null, ema_slow: TT.es && TT.es.length === BARS.t.length ? +f2(TT.es[i]) : null, adx: BARS.adx[i] });
   const tview = (D) => D.TR.filter((t) => t.biOut >= a && t.biIn <= b).map((t) => ({ num: t.num, side: t.side > 0 ? 'BUY' : 'SELL', entry: dt(t.tIn), entry_price: t.en, stop: t.sl,
     exit: dt(t.tOut), exit_price: t.ex, net: Math.round(t.pnl), why_closed: t.why, range_box: box(t.bucket) }));
   const sum = (D) => { const s = stats(D.TR), x = stats(half(D.TR, true)), y = stats(half(D.TR, false));
@@ -2026,3 +2030,7 @@ document.addEventListener('click', async (e) => {
   setStatus('');
   loadRuns().then(async () => { await pickMt5(); });
 })();
+
+// Turtle Trader VSISA: the chart timeframe switch (5 min / 1 min)
+(function () { const el = document.getElementById('chartTf'); if (!el) return; el.value = String(CHART_TF);
+  el.addEventListener('change', () => { localStorage.setItem('vsisaChartTf', el.value); location.reload(); }); })();
