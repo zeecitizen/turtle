@@ -99,6 +99,8 @@ def _slug(name):
 
 def start(name, saved_dir, rig_busy=lambda: False):
     """POST /api/deploy {name} -> a thread: saved setting -> EA defaults -> compile -> scp to the target. Returns {ok, ea} or {error}."""
+    return {"error": "Turtle Trader VSISA does not deploy: its settings are in gold-scaled pips ($0.10) and no EA reads them yet - "
+                     "deploying would push a EUR/USD EA with gold numbers to the PXBT trading terminal"}
     cfg = load_cfg()
     if ST["running"]:
         return {"error": "a deployment is already running"}

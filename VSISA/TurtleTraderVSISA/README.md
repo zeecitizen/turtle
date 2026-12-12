@@ -44,7 +44,10 @@ Build of 2026-12-12:
 - **The feed is Blueberry.** VSISA was tuned and validated on **Axi**'s XAUUSD.pro feed, and the broker feed changed its results
   before (same EA, 17 Sep to 8 Oct: Axi positive, Blueberry −$801). Axi XAUUSD.pro ticks for Jan–Oct 2026 exist in the Axi terminal if
   that feed is wanted.
-- **The EUR/USD settings do not transfer.** Only `STARTER` was copied, and on gold it loses heavily: 19,900 trades, expected −$668k.
+- **The EUR/USD settings do not transfer.** Only `STARTER` was copied, and on gold it loses heavily: on the page 9,816 trades, 24.4% wins, −$303,587 at 1 lot (PF 0.89).
   Its 0.1-pip target is a cent of gold, below a $0.18 spread. Gold needs its own geometry.
-- The tools that talk to MT5 or the VPS (`deploy.py`, `make_ea_from_settings.py`, `mt5_parity.py`, the Dexter MT5 runs) were copied as
-  they are. They still name EUR/USD EAs and symbols, so do not use them here until they are pointed at XAUUSD.
+- **Deploy is switched off in this copy** (`deploy.py` refuses): its pips are gold-scaled and no EA reads them yet, so a deploy would
+  push a EUR/USD EA with gold numbers to the PXBT trading terminal. The other MT5 tools (`make_ea_from_settings.py`, `mt5_parity.py`,
+  Check in MT5 / Export to MT5, the Dexter MT5 runs) still name EUR/USD EAs and symbols: do not use them here until they are pointed at XAUUSD.
+- Labels inside some panels (the settings header, Exit Lab, Stress Lab, the Take Profit Lab) still say PrimeXBT / EUR/USD or show
+  prices in engine units (x 0.001); the chart, legend, trade list and events show dollars.
