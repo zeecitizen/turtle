@@ -22,6 +22,7 @@ turtle called VSISA. then move everything related to VSISA there"*).
 | `testing/` | the 2026-10-09 MT5 reports (zero latency, random delay, risk inputs) |
 | `paper_trader/` | the May 2026 Python paper trader (started by `startup.bat` through `monitor/ensure_daemon.py`) and its config |
 | `dashboard/` | the `/vsisa` review page builder and pages, and the `/vsisa-paper` page, served by `dashboard/claude_trader/server.js` |
+| `TurtleTraderVSISA/` | **Turtle Trader VSISA**, http://127.0.0.1:8776/ (`start_vsisa.bat`): a copy of Turtle TV UHV on **Blueberry XAUUSD real ticks** (2026, 115M ticks, built by `build_xauusd.py`). It still runs the UHV engine; VSISA's rules are next. See its README for the time / price / lot conversions. |
 
 ## How to run things from here
 

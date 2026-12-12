@@ -1,0 +1,50 @@
+# Turtle Trader VSISA — http://127.0.0.1:8776/
+
+Zee, 2026-12-12: *"create a copy of Turtle Trader UHV called Turtle Trader VSISA and connect it to XAUUSD data. so i can work on
+this strategy of VSISA from Sajid Ahmad"*.
+
+A real copy of Turtle TV UHV's code (`monitor/TurtleTVUHV`, port 8774) as it stood on 2026-12-12: the chart, the tester, Exit Lab,
+Detector Lab, the scanners. This copy is **VSISA's own and is meant to diverge**: changes here do not flow back to Turtle TV UHV,
+and its changes do not flow here.
+
+**It still runs the UHV engine.** VSISA's rules (a cluster of big-volume candles, a low-volume reaction, `../LAWS_VSISA_INFER.md`)
+are the next thing to build into it.
+
+## Start
+
+1. Double-click `start_vsisa.bat`, or run `py VSISA/TurtleTraderVSISA/server.py`.
+2. Open http://127.0.0.1:8776/.
+3. The first time after a data build, load `/api/uhv_setups?ds=year1` once (about 1 minute).
+
+## The data: Blueberry XAUUSD real ticks, 2026
+
+`py VSISA/TurtleTraderVSISA/build_xauusd.py [--from 2026-01-01] [--to ...]` (stop the server first) builds `simdata/` from the
+Blueberry XAUUSD ticks that Turtle TV (8773) already keeps in `monitor/saad_view/simdata/m15_tick_raw_*.bin`. To get newer ticks:
+press Turtle TV's *Update chart to latest ticks*, then rebuild here.
+
+Build of 2026-12-12:
+- 115,030,005 ticks, 2 Jan to 9 Dec 2026
+- 333,676 one-minute bars
+- median spread $0.18, median minute range $1.90, median 244 ticks a minute
+
+| What | How |
+|---|---|
+| Time | Blueberry's server clock (New York + 7 h) is converted to **UTC**, which the engine assumes. The daily break then falls at 20:59–22:00 UTC in summer and 21:59–23:00 in winter. |
+| Prices | Stored **× 0.001**, so **$0.01 = 1 engine point, $0.10 = 1 engine pip, $1 = 10 pips**. The page shows dollars. |
+| Lots | **1 engine lot = $1 per $0.01 = 100 oz** (one standard XAUUSD lot). |
+| Volume | `v1` is ticks per minute, the tick count VSISA judges on, not exchange volume. |
+| Ticks | Kept as `simdata/uhv_ticks_{t,bid,ask}.npy` and memory-mapped (about 1.8 GB on disk), because a year of gold is too big to load into memory. Turtle TV UHV loads its EUR/USD ticks whole. |
+| Bars | Built from the bid. Checked against MT5's own XAUUSD M1 export on three minutes: identical OHLC and identical tick count. |
+
+## What to know before trusting a number
+
+- **Every result here is a hypothesis.** The CLAUDE.md tester exception covers only Turtle TV UHV on PrimeXBT EUR/USD, with a passing
+  `mt5_parity.py`. Nothing has been checked against MT5 for gold. A gold setting is promoted by MT5 (`../mt5/VSISA.mq5`'s rig
+  tooling), not here.
+- **The feed is Blueberry.** VSISA was tuned and validated on **Axi**'s XAUUSD.pro feed, and the broker feed changed its results
+  before (same EA, 17 Sep to 8 Oct: Axi positive, Blueberry −$801). Axi XAUUSD.pro ticks for Jan–Oct 2026 exist in the Axi terminal if
+  that feed is wanted.
+- **The EUR/USD settings do not transfer.** Only `STARTER` was copied, and on gold it loses heavily: 19,900 trades, expected −$668k.
+  Its 0.1-pip target is a cent of gold, below a $0.18 spread. Gold needs its own geometry.
+- The tools that talk to MT5 or the VPS (`deploy.py`, `make_ea_from_settings.py`, `mt5_parity.py`, the Dexter MT5 runs) were copied as
+  they are. They still name EUR/USD EAs and symbols, so do not use them here until they are pointed at XAUUSD.
