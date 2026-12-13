@@ -1,1 +1,1 @@
-STARTER - basic UHV, no filters
+VSISA v1.30 defaults

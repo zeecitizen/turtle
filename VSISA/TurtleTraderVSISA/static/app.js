@@ -104,6 +104,7 @@ function drawBars() {
 // (uptrend: buys only), red = lower (downtrend: sells only). The same camel the tester trades on.
 let CAMEL = null, camS = null, CAMEL_KEY = '';
 async function drawCamel() {
+  return;                                                     // Turtle Trader VSISA: no UHV camel line (VSISA's trend is the M30 camel inside the EA)
   // 2026-11-13: the line is drawn with the loaded setting's hump size / confirm, and coloured by what the engine knew at each candle (no repaint)
   const cu = typeof CUR !== 'undefined' && CUR ? CUR : {}, key = `${cu.InpDetCamPiv || ''}|${cu.InpDetCamConfirm || ''}|${cu.InpDetCamBoth || ''}`;
   if (!CAMEL || CAMEL_KEY !== key) { try { CAMEL = await api(`/api/uhv_camel?ds=year1&piv=${encodeURIComponent(cu.InpDetCamPiv || '')}&confirm=${encodeURIComponent(cu.InpDetCamConfirm || '')}&both=${encodeURIComponent(cu.InpDetCamBoth || '')}`); CAMEL_KEY = key; } catch (e) { return; } }
@@ -185,7 +186,7 @@ function derive(kind, events, lots) {
 
 // ---------- TradingView-style labels (pine/saad_15min.pine: label.new / line.new), drawn on the chart canvas ----------
 const TVC = { buy: '#2196f3', sell: '#e040fb', tag: 'rgba(54,58,69,0.92)', yel: '#ffeb3b', win: '#00e676', loss: '#f23645', grey: 'rgba(120,123,134,0.8)' };
-const KIND = (k, side) => (k === 1 ? 'pin bar' : k === 2 ? (side > 0 ? 'hammer' : 'shooting star') : 'marubozu');
+const KIND = (k, side) => (k === 1 ? 'fade' : 'low-volume reaction');   // Turtle Trader VSISA: the EA's two setups
 function rrect(ctx, x, y, w, h, r) {
   ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
   ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
@@ -277,13 +278,13 @@ function drawTv(ctx) {
   // Zee 2026-11-14: "label/mark the start of retracement with the word: ret. ... the uhv with the word uhv ... its high/low being considered for
   // breaking marked with a thin dotted horizontal line that extends a few candles" - to check each trade's setup by eye
   if (full) for (const t of TT.TR) {
-    if (t.uhvBi == null || t.lvl == null || t.biIn + 4 < lo || Math.min(t.uhvBi, t.retBi == null ? t.uhvBi : t.retBi) > hi) continue;
-    const xu = X(t.uhvBi), yl = Y(t.lvl), up = t.side > 0, col = '#ffb74d';          // a buy breaks the UHV's HIGH: marks above the candles; a sell: below
+    if (t.uhvBi == null || t.biIn + 4 < lo || Math.min(t.uhvBi, t.retBi == null ? t.uhvBi : t.retBi) > hi) continue;
+    const xu = X(t.uhvBi), yl = t.lvl == null ? null : Y(t.lvl), up = t.side < 0, col = '#ffb74d';   // VSISA: a buy turns from a LOW - marks below the candles
     if (xu != null && yl != null) seg(ctx, xu, yl, X(Math.min(t.biIn + 4, B.t.length - 1)) ?? xu + 5 * sp, yl, col, 1, [2, 3]);
     const word = (bi, w) => { const x = X(bi), y = Y(up ? B.h[bi] : B.l[bi]); if (x == null || y == null) return;
       ctx.font = 'bold 11px "Trebuchet MS", Arial, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = up ? 'bottom' : 'top'; ctx.fillStyle = col; ctx.fillText(w, x, y + (up ? -4 : 4)); };
-    if (t.retBi != null && t.retBi === t.uhvBi) word(t.uhvBi, 'ret. uhv');
-    else { word(t.uhvBi, 'uhv'); if (t.retBi != null) word(t.retBi, 'ret.'); }
+    if (t.retBi != null && t.retBi === t.uhvBi) word(t.uhvBi, 'loud + reaction');
+    else { word(t.uhvBi, 'loud'); if (t.retBi != null) word(t.retBi, 'reaction'); }
   }
   for (const t of TT.TR) {
     if (t.biOut < lo || t.biIn > hi) continue;
@@ -327,7 +328,7 @@ function evText(e, who) {
   switch (e.type) {
     case 'setup': return `${tag}◆ SETUP ${S} · ${KIND(Math.round(e.v2), e.side)} · break at ${fp(e.v1)}`;
     case 'skip': return `${tag}<span class="k">✕ ${e.side > 0 ? 'BUY' : 'SELL'} skipped: ${esc(e.text)}</span>`;
-    case 'entry': return `${tag}▶ ${S} #${e.num} at ${fp(e.price)} · stop ${fp(e.sl)} · range box ${box(e.v2)} · ${esc(e.text)}`;
+    case 'entry': return `${tag}▶ ${S} #${e.num} at ${fp(e.price)} · stop ${fp(e.sl)} · ${esc(e.text)}`;
     case 'exit': return `${tag}■ EXIT #${e.num} at ${fp(e.price)} · ${esc(e.text)} · <b class="${cls(e.v1)}">${money(e.v1, 2)}</b>`;
     case 'ghost': return `${tag}<span class="k">◇ stand aside (range box ${box(e.v2)} unticked): the ${e.side > 0 ? 'BUY' : 'SELL'} would have entered at ${fp(e.price)}</span>`;
     case 'ghost_end': return `${tag}<span class="k">◇ stand-aside over: ${esc(e.text)} at ${fp(e.price)}</span>`;
@@ -501,7 +502,7 @@ function pOverviewStats(D) {
   h += card('Max drawdown', mt ? ddTxt(R.dd) : '$' + Math.round(s.dd).toLocaleString('en-US') + ' <small class="k">(closed trades)</small>') +
        card(longA ? `${new Date(D.TR[0].tIn * 1000).toLocaleString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' })} – Jun 2026` : 'Jan – Jun', a.n ? `<span class="${cls(a.net)}">${money(a.net)}</span> <small class="k">${pct(a.w, a.n)}</small>` : '<small class="k">no candles</small>') +
        (longA ? card('2026 only (= MT5 period)', y26.n ? `<span class="${cls(y26.net)}">${money(y26.net)}</span> <small class="k">${pct(y26.w, y26.n)} · ${y26.n} trades</small>` : '<small class="k">no trades</small>') : '') +
-       card('Jul – Oct', b.n ? `<span class="${cls(b.net)}">${money(b.net)}</span> <small class="k">${pct(b.w, b.n)}</small>` : '<small class="k">no trades</small>') + card('Stood aside', D.GH.length);
+       card('Jul – Dec', b.n ? `<span class="${cls(b.net)}">${money(b.net)}</span> <small class="k">${pct(b.w, b.n)}</small>` : '<small class="k">no trades</small>') + card('Stood aside', D.GH.length);
   const days = tradeDays(D);
   h += card('Trades per day', days ? `${(s.n / days).toFixed(2)} <small class="k">(${s.n} trades / ${days} ${mt ? 'Mon–Fri days' : 'days with candles'})</small>` : '–');
   // 2026-11-14: the tester executes as MT5 does with random delay (uhv_engine InpUhvExec 1). The cards above are ONE such run; this is the average of all of them.
@@ -518,7 +519,7 @@ function pOverview(D) {
     h += D.matches ? `<p class="note">✓ These are exactly the settings on screen.</p>`
       : `<p class="warn">⚠ This MT5 run has different settings from the ones on screen: ${Object.entries(D.diff).map(([k, v]) => `${esc(k.replace(/^Inp/, ''))} ${esc(v[1])} here vs ${esc(v[0])} on screen`).join(', ')}. Press "Check in MT5" to run the screen's settings.</p>`;
   } else {
-    h += `<p class="note">The Turtle TV Tester · ${SRC.ds === 'tv' ? "TradingView's candles" : 'Blueberry MT5 candles'} · ${{ ea: "v1.27's rules, real spread and swap", chart: "the chart's rules ($0.17 spread, no swap), 1-minute data everywhere", chart_blind: "TradingView's way: the chart's rules, and blind inside the entry candle before Oct 12 (it had no 1-minute data there) - this reproduces the chart's panel" }[SRC.mode]} · ${TT.ms} ms.
+    h += `<p class="note">VSISA v${INPUTS.version} (VSISA/mt5/VSISA.mq5) on Blueberry's real XAUUSD ticks, 5-minute candles, MT5's execution (random delay unless InpVxDelay = 0); no swap. Checked against MT5 on the same ticks (mt5_check.py): 216 of 216 trades identical.</p><p class="note" style="display:none">${{ ea: "v1.27's rules, real spread and swap", chart: "the chart's rules ($0.17 spread, no swap), 1-minute data everywhere", chart_blind: "TradingView's way: the chart's rules, and blind inside the entry candle before Oct 12 (it had no 1-minute data there) - this reproduces the chart's panel" }[SRC.mode]} · ${TT.ms} ms.
       On Blueberry candles with v1.27's rules it takes 194 of MT5's 198 trades; on TradingView's candles, TradingView's way, 60 of the chart's 62. MT5 below stays the judge.</p>`;
     if (TT.honest) {
       const ms = Object.keys(TT.months);
@@ -1103,7 +1104,7 @@ async function runSim() {
   renderAll();
   await pickMt5();
   $('#simMs').textContent = `· Turtle TV Tester ${r.ms} ms`;
-  $('#infoTT').textContent = `${settingLabel()} · ${SRC.ds === 'tv' ? "TradingView's candles" : 'Blueberry MT5 candles'} · ${{ ea: 'v1.27 rules', chart: "the chart's rules", chart_blind: "TradingView's way" }[SRC.mode]} · ` +
+  $('#infoTT').textContent = `${settingLabel()} · VSISA v${INPUTS.version} · Blueberry XAUUSD ticks · ` +
     `${r.year.n} trades · WR ${r.year.wr}% · ${money(r.year.net)} · PF ${r.year.pf} · ${r.ms} ms`;
   labBanner();
   if (typeof lfBanner === 'function') lfBanner();
@@ -2034,3 +2035,6 @@ document.addEventListener('click', async (e) => {
 // Turtle Trader VSISA: the chart timeframe switch (5 min / 1 min)
 (function () { const el = document.getElementById('chartTf'); if (!el) return; el.value = String(CHART_TF);
   el.addEventListener('change', () => { localStorage.setItem('vsisaChartTf', el.value); location.reload(); }); })();
+
+// Turtle Trader VSISA: the reset button names the EA's version
+(function () { const b = document.getElementById('btnReset'); if (b && typeof INPUTS !== 'undefined' && INPUTS) b.textContent = 'v' + INPUTS.version; })();

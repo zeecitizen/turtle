@@ -147,33 +147,11 @@ UHV_SAAD_DEFAULTS = {"InpBandsB": "1" * 21, "InpBandsS": "1" * 21}   # TurtleTVU
 
 
 def ea_inputs():
-    src = (ROOT / "mt5" / f"{EA}.mq5").read_text(encoding="utf-8", errors="ignore")
-    out, group = [], "General"
-    for line in src.splitlines():
-        g = re.match(r"^//---\s*(.+)$", line)
-        if g:
-            group = re.sub(r"\(.*$", "", g.group(1)).strip(" -·") or group
-            continue
-        if re.match(r"^// v1\.24", line):                  # v1.24+ inputs sit under plain comments, not //--- headings
-            group = "ADX · volatility gates (v1.24)"
-        elif re.match(r"^// chart-test", line):
-            group = "Range boxes · stand aside · exit (v1.25 - v1.27)"
-        m = re.match(r'^input\s+(\w+)\s+(\w+)\s*=\s*([^;]+);\s*(?://\s*(.*))?$', line)
-        if not m or m.group(1) == "color" or m.group(2) in HIDE:
-            continue
-        typ, name, dflt, com = m.group(1), m.group(2), m.group(3).strip().strip('"'), (m.group(4) or "").strip()
-        com = re.sub(r"^" + name + r"\s*[—-]\s*", "", com)
-        out.append({"name": name, "type": typ, "default": UHV_SAAD_DEFAULTS.get(name, dflt), "comment": com, "group": group})
-    import uhv_engine                                       # TurtleTVUHV: the UHV Diamond settings come first; every Saad setting stays below them
-    uhv = [{"name": k, "type": "bool" if v[0] in ("true", "false") else "double", "default": v[0], "comment": v[1], "group": "UHV Diamond (v1.27 rules, PrimeXBT)"}
-           for k, v in uhv_engine.UHV_DEFAULTS.items()]
-    uhv += [{"name": k, "type": "double", "default": f"{uhv_engine.DET_DEFAULT[k]:g}", "comment": c + " - a new value finds every setup again (about a minute, once)",
-             "group": "UHV detection (camel humps, UHV + breakout shape)"} for k, (_, c) in uhv_engine.DET.items()]
-    import uhv_ttd                                          # Zee 2026-11-05: the Turtle Trader Desk indicator's settings (act only with InpTtdOn)
-    uhv += [{"name": k, "type": "bool" if v[1] == "bool" else "double", "default": v[0], "comment": v[2], "group": "Turtle Trader Desk (indicator)"}
-            for k, v in uhv_ttd.TTD.items()]
-    ver = re.search(r'#property version\s+"([^"]+)"', src)
-    return {"ea": EA, "version": ver.group(1) if ver else "?", "inputs": uhv + out}
+    """Turtle Trader VSISA (2026-12-13): the settings panel = VSISA.mq5's own inputs (VSISA/mt5/VSISA.mq5, grouped by its //--- headings)
+    + the tester's execution settings; inputs that only steer logging / the chart panel are left out."""
+    import vsisa_engine
+    ins = [i for i in vsisa_engine.ea_inputs() if i["name"] not in vsisa_engine.NO_EFFECT]
+    return {"ea": "VSISA", "version": vsisa_engine.ea_version(), "inputs": ins}
 
 
 # ---------- TradingView: the indicator's settings -> the EA's inputs ----------
@@ -1190,7 +1168,8 @@ import uhv_engine  # noqa: E402
 import detlab  # noqa: E402  (Zee 2026-11-08: the Detector Lab - "the ability to fix broken detectors so they're not causing a lossy trade")
 import hungry  # noqa: E402  (Zee 2026-11-08: "Scan for maximizing trades" - more trades per day at the same win rate)
 detlab.EA_DEFAULTS = axi_rig.ea_defaults(EA)                # detlab.save_setting diffs 'changed' against the same full defaults as /api/save (review 2026-11-08)
-sim.simulate = uhv_engine.simulate                         # TurtleTVUHV: every tool's engine (tester, Exit Lab, scans) runs the UHV strategy
+import vsisa_engine  # noqa: E402
+sim.simulate = vsisa_engine.simulate                       # Turtle Trader VSISA (2026-12-13): VSISA v1.30 replaces UHV in every tool
 UHV_FILE = HERE / "simdata" / "uhv_setups.json"
 
 
@@ -1489,8 +1468,8 @@ def uhv_camel(ds="year1", piv=None, confirm=None, both=None):
 
 
 def full_inputs(sets):
-    import uhv_engine
-    dfl = {**axi_rig.ea_defaults(EA), **{k: v[0] for k, v in uhv_engine.UHV_DEFAULTS.items()}, **{k: v[0] for k, v in __import__("uhv_ttd").TTD.items()}, **{k: f"{v:g}" for k, v in uhv_engine.DET_DEFAULT.items()}, **UHV_SAAD_DEFAULTS}   # TurtleTVUHV
+    import vsisa_engine
+    dfl = vsisa_engine.DEFAULTS                                                      # Turtle Trader VSISA: VSISA.mq5's own defaults
     out = {i["name"]: str(sets.get(i["name"], dfl.get(i["name"], i["default"]))) for i in ea_inputs()["inputs"]}
     out.update({k: str(v) for k, v in sets.items() if str(k).startswith("TvBox_")})   # rbox.py range boxes: Turtle TV tester inputs (not in the EA yet)
     return out
@@ -1749,77 +1728,41 @@ def uhv_sim_result(sets, want_ema=True, want_setups=True, ds="year1"):
     return out
 
 
+VS_WHY = {1: "stop", 5: "take profit (InpTargetR)", 6: "ratchet stop (a locked R rung)", 7: "breakeven stop", 8: "still open when the data ends",
+          20: "exhaustion model closed it (InpExhMode)"}
+
+
 def sim_result(sets, want_ema=True, want_setups=True, ds="year", mode="ea", lab=None, prune=()):
-    """ds 'year' (Blueberry MT5 candles) / 'tv' (TradingView's candles); mode 'ea' (v1.27's rules, real spread + swap), 'chart' (the indicator's
-    rules, $0.17 spread, no swap), 'chart_blind' (and blind inside the entry candle before Oct 12, like TradingView without 1-minute data)."""
-    ds = "year1"                                              # Turtle Trader VSISA: one dataset, Blueberry XAUUSD M1 (build_xauusd.py)
+    """Turtle Trader VSISA (2026-12-13): VSISA v1.30 (vsisa_engine.py) on Blueberry's XAUUSD ticks, in the page's format - trade rows, entry /
+    exit / setup events, year / train / test scores and months. Each entry carries its setup: the loudest setup candle (word 'loud'), the
+    reaction candle (word 'reaction') and the swept level (the fake break) for the chart's marks."""
+    ds = "year1"
     inp = full_inputs(sets)
-    lab = exitlab.clean(lab) if lab else None
-    lab = lab if lab and [f for f in lab if f != "pess"] else None
-    if lab and str(inp.get("InpExitMode")) not in ("1", "2"):
-        inp["InpExitMode"] = "1"                          # the Exit Lab's exits sit on top of exit modes 1-2
     t0 = time.time()
-    tr, su, st = sim.simulate(inp, ds=ds, lab=lab, prune=tuple(int(r) for r in (prune or ())), **MODES.get(mode, {}))   # prune: Trade Lifecycle cuts applied
+    tr, su, st = sim.simulate(inp, ds=ds)
     ms = round(1000 * (time.time() - t0), 1)
-    D = sim.data(ds)
-    nf, ns = int(float(inp["InpEmaFast"])), int(float(inp["InpEmaSlow"]))
-    why = {**exitlab.WHY, 1: "stop loss", 2: "the next EMA touched (target)", 3: "closed back across the EMA", 4: "day close, in loss"}
-    tgt = lambda n: (f"touch of the {nf if n == 9 else ns} EMA, all closed" if n > 0 else
-                     f"no EMA beyond the entry: out after a close back across the {nf} EMA" if n == -1 else
-                     f"no target: out after a close back across the {ns} EMA")
+    info = vsisa_engine.trade_info(tr)
     ev, num = [], 0
-    try:                                                 # Zee 2026-11-14: the setup behind each trade, for the chart's ret. / uhv marks and the level line
-        _M = uhv_engine.trade_setups(inp, tr)
-    except Exception:                                    # noqa: BLE001
-        _M = [None] * len(tr)
     for _i in np.argsort(tr[:, 1], kind="stable"):
-        x = tr[_i]
-        side, nx, b = int(x[0]), int(x[9]), int(x[8])
-        if x[10] == 1:
-            ev.append({"type": "ghost", "t": _utc(x[1]), "side": side, "price": round(x[2], 5), "sl": round(x[3], 5), "v1": nx, "v2": b, "ref": None, "num": 0, "text": tgt(nx)})
-            ev.append({"type": "ghost_end", "t": _utc(x[4]), "side": side, "price": round(x[5], 5), "sl": round(x[2], 5), "v1": 0, "v2": 0, "ref": None, "num": 0,
-                       "text": why.get(int(x[13]), "")})
-            continue
+        x, m = tr[_i], (info[_i] if _i < len(info) else None) or {}
+        side = int(x[0])
         num += 1
-        ev.append({"type": "entry", "t": _utc(x[1]), "side": side, "price": round(x[2], 5), "sl": round(x[3], 5), "v1": nx, "v2": b, "ref": None, "num": num, "text": tgt(nx)})
-        if _M[_i]:
-            ev[-1].update(uhv_t=_utc(_M[_i][0]), lvl=round(_M[_i][1], 5), ret_t=_utc(_M[_i][2]) if _M[_i][2] is not None else None)
+        what = (("fade: quieter candles our way after loud ones against" if m.get("fade") else
+                 f"low-volume reaction after a {m.get('bars', 0)}-candle high-volume setup") +
+                f" · stop {round((x[2] - x[3]) * side * 1000, 2)} $ away · {m.get('lots', 0)} lots")
+        ev.append({"type": "entry", "t": _utc(x[1]), "side": side, "price": round(x[2], 5), "sl": round(x[3], 5), "v1": 0, "v2": 0, "ref": None, "num": num,
+                   "text": what})
+        if m.get("loud_t") is not None:
+            ev[-1].update(uhv_t=_utc(m["loud_t"]), lvl=round(m["lvl"], 5) if m.get("lvl") else None, ret_t=_utc(m["react_t"]))
         ev.append({"type": "exit", "t": _utc(x[4]), "side": side, "price": round(x[5], 5), "sl": round(x[3], 5), "v1": round(x[6], 2), "v2": round(x[7], 2),
-                   "ref": _utc(x[1]), "num": num, "text": why.get(int(x[13]), "")})
-    brk = 0.0
-    for k, side, kind in (su if want_setups else []):
-        k = int(k)
-        ev.append({"type": "setup", "t": _utc(D["t15"][k]), "side": int(side), "price": float(D["h15"][k]), "sl": float(D["l15"][k]),
-                   "v1": round(float(D["h15"][k] if side > 0 else D["l15"][k]), 5), "v2": int(kind), "ref": None, "num": 0, "text": ""})
+                   "ref": _utc(x[1]), "num": num, "text": VS_WHY.get(int(x[13]), "")})
+    for (t, side, kind, hi, lo, lvl, taken) in (su if want_setups else []):
+        ev.append({"type": "setup", "t": _utc(t), "side": int(side), "price": float(hi), "sl": float(lo), "v1": round(float(lvl or (lo if side > 0 else hi)), 5),
+                   "v2": int(kind), "ref": None, "num": 0, "text": "taken" if taken else "not taken (a filter or the limit on open trades)"})
     ev.sort(key=lambda e: e["t"])
     trn, tst = tr[tr[:, 1] < optimizer.TRAIN_END], tr[tr[:, 1] >= optimizer.TRAIN_END]
-    out = {"inputs": inp, "ms": ms, "events": ev, "stats": st, "year": sim.score(tr), "train": sim.score(trn, 1), "test": sim.score(tst, 1), "ds": ds, "mode": mode}
-    if ds in ("m15", "year", "tv"):                    # rbox.py range-box families: each trade's box (range-boxes page)
-        try:
-            import rbox
-            real = [x for x in tr if x[10] == 0]
-            out["rbox"] = {"spec": rbox.spec(), "rows": [[_utc(x[1]), int(x[0])] + b for x, b in zip(real, rbox.label_trades(ds, D, real, *sim.emas(nf, ns, ds)))]}
-        except Exception as ex:                       # noqa: BLE001
-            out["rbox"] = {"error": str(ex)}
-    if mode == "chart_blind":                    # the same settings with 1-minute data everywhere: which trades TradingView scores wrongly
-        tr2 = sim.simulate(inp, ds=ds, chart=True)[0]
-        real = {(int(x[0]), int(x[1]) // 900): x for x in tr2 if x[10] == 0}
-        flips = []
-        for x in tr:
-            if x[10] != 0:
-                continue
-            y = real.get((int(x[0]), int(x[1]) // 900))
-            if y is not None and (x[6] > 0) != (y[6] > 0):
-                flips.append({"t": _utc(x[1]), "side": int(x[0]), "tv": round(float(x[6])), "real": round(float(y[6])), "why": why.get(int(y[13]), "")})
-        out["honest"] = {"year": sim.score(tr2), "months": _months(tr2), "flips": flips}
-    out["months"] = _months(tr)
-    if want_ema:
-        ef, es = sim.emas(nf, ns, ds)
-        if ds in ("m1x", "m5x"):                           # the chart shows 2026 only (bars_json): the lines must start where its candles do
-            i0 = int(np.searchsorted(D["t15"], 1767225600))
-            ef, es = ef[i0:], es[i0:]
-        out["ef"] = [round(float(x), 3) for x in ef]
-        out["es"] = [round(float(x), 3) for x in es]
+    out = {"inputs": inp, "ms": ms, "events": ev, "stats": st, "year": sim.score(tr), "train": sim.score(trn, 1), "test": sim.score(tst, 1), "ds": ds,
+           "mode": mode, "months": _months(tr)}
     return out
 
 
@@ -2820,7 +2763,7 @@ class H(BaseHTTPRequestHandler):
             info = ea_inputs()
             grid = {n: g for n, k, g in optimizer.SPACE if k in ("int", "num")}
             for i in info["inputs"]:
-                i["sim"] = i["name"] in sim.IX or i["name"] in ("InpBandsB", "InpBandsS")
+                i["sim"] = i["name"] in __import__("vsisa_engine").SUPPORTED        # Turtle Trader VSISA: what the tester translates from the EA
                 if i["name"] in grid:                         # slider range = the optimizer's grid (ints slide by 1)
                     lo, hi, st = grid[i["name"]]
                     i["range"] = [lo, hi, 1 if i["type"] == "int" else st]

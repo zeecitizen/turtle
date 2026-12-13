@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Turtle Trader VSISA</title>
+<style>/* Turtle Trader VSISA: the Saad / UHV / TradingView / MT5-run controls are not wired to VSISA yet */
+header .grp, #btnCheck, #btnExport, #btnReport, #srcMode, #secMT, label.tog:has(#tGhosts), label.tog:has(#tSkips), label.tog:has(#tMt5),
+nav[data-sec="tt"] button:not([data-t="overview"]):not([data-t="months"]):not([data-t="weekdays"]):not([data-t="trades"]) { display: none !important; }</style>
 <style>
   :root {
     --bg: #131722; --panel: #1e222d; --line: #2a2e39; --text: #d1d4dc; --muted: #787b86; --up: #26a69a; --down: #ef5350;
@@ -338,7 +341,7 @@
   <aside id="settings">
     <div class="sh"><b>EA settings</b> <span class="k" id="simMs"></span><span style="flex:1"></span>
       <button id="btnAsk" title="Send the chart picture and the data behind it to Claude">✦ Ask Claude</button>
-      <button id="btnReset" title="Back to the EA's defaults (v1.27)">v1.27</button>
+      <button id="btnReset" title="Back to VSISA.mq5's own defaults">v1.30</button>
       <div style="display:flex;flex-direction:column;gap:6px;width:100%">
         <select id="srcDs" title="The candles the Turtle TV Tester runs on"><option value="year1" selected>2026 · XAUUSD · Blueberry ticks (tester runs on 1-minute candles + ticks)</option></select>
         <select id="srcMode" title="Whose rules"><option value="ea">v1.27 EA rules</option><option value="chart">the chart's rules</option><option value="chart_blind">TradingView's way (= its panel)</option></select>
@@ -352,7 +355,7 @@
   </aside>
 </div>
 <section class="res" id="secTT">
-  <div class="rh"><span class="title tt">Turtle TV Tester</span>
+  <div class="rh"><span class="title tt">VSISA Tester</span>
     <nav data-sec="tt"><button data-t="overview" class="on">Overview</button><button data-t="months">Months</button><button data-t="weekdays">Weekdays</button>
       <button data-t="range">Range boxes</button><button data-t="trades">List of trades</button><button data-t="skips">Why no trade</button><button data-t="opt">Optimizer</button><button data-t="risk">🛡️ Risk Manager</button><button data-t="lab">Exit Lab</button><button data-t="tp">🎯 Take Profit Lab</button><button data-t="dexter">🧪 Dexter's Lab</button><button data-t="life">⟁ Trade Lifecycle</button><button data-t="ml">Machine learning</button><button data-t="research">📄 Research</button><button data-t="deploy">🚀 Deploy</button><button data-t="lego">Strategy Lego</button><button data-t="mission">🚀 Mission Control</button><button data-t="stress">🧯 Stress Lab</button><button data-t="game">🎮 Game</button><button data-t="detlab">🔧 Detector Lab</button><button data-t="validation">✅ Exit Lab's Validation</button></nav>
     <span class="info" id="infoTT"></span></div>

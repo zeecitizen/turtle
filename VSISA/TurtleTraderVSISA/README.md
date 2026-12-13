@@ -7,14 +7,62 @@ A real copy of Turtle TV UHV's code (`monitor/TurtleTVUHV`, port 8774) as it sto
 Detector Lab, the scanners. This copy is **VSISA's own and is meant to diverge**: changes here do not flow back to Turtle TV UHV,
 and its changes do not flow here.
 
-**It still runs the UHV engine.** VSISA's rules (a cluster of big-volume candles, a low-volume reaction, `../LAWS_VSISA_INFER.md`)
-are the next thing to build into it.
+**Since 2026-12-13 it runs VSISA, not UHV** (Zee: *"Build the VSISA engine now. It replaces UHV completely ... see if u can reuse the
+code"*). The UHV labels, camel line and settings are gone; the settings panel is VSISA.mq5's own inputs.
+
+## The engine: VSISA v1.30, reused from the EA
+
+| Piece | Where it comes from |
+|---|---|
+| The rules | `vsisa_engine.py`: a line-by-line translation of `../mt5/VSISA.mq5` v1.30. It covers `Detect` (laws 2-8, 13), `DetectFade` (law 14), `CamelDir` / `TrendDir` on M30 (law 9), `VolStats` / `SwingLen`, `Fire` (stop floor / cap, targets, lots), `RatchetCheck`, `BreakEvenCheck` and MlBar's exhaustion close. They run in the EA's order, once per closed 5-minute candle. |
+| The ML filters | The EA's own model files: `mt5/VsisaMetaModel.mqh`, `VsisaRegimeModel.mqh` and `VsisaExhaustModel.mqh`, translated to Python when the app starts (`vsisa_models.py`), so a retrain flows straight in. |
+| The settings panel | Parsed from `VSISA.mq5`'s `input` lines and `//---` groups. Inputs the engine does not translate are marked "(MT5 only)": OANDA volume, the retrace re-entry, the test-bar exit, risk-% sizing, compounding, the DRL lot policy. |
+| Execution | MT5's, as measured: the order is sent on the first tick of the new candle and fills after MT5's random delay (`InpVxDelay` 1, the default; 0 = none). Stops and targets are held at the broker, and both fill at the tick that crosses them. Nothing fills, and no market order is accepted, outside Blueberry's trade session (01:01–23:59 server time; 23:58 on Fridays). No swap is charged. Commission is `InpVxCommLot` (Blueberry: 0). |
+
+### Checked against MT5, trade by trade
+
+`py VSISA/TurtleTraderVSISA/mt5_check.py run <from> <to> off|on` runs `VSISA.mq5` in MT5's Strategy Tester. It uses the Blueberry rig
+(`C:\mt5_rig_bb`) on the custom symbol `XAUUSD_BB`, which holds Blueberry's own ticks (the feed this app uses; installed with
+`mt5_check.py install`). The run has no delay, and the engine is then run on the same window and compared:
+
+| Window | ML | MT5 trades | Engine reproduces | MT5 net | Engine net |
+|---|---|---|---|---|---|
+| 1 Jul – 16 Oct 2026 | off | 73 | **73 / 73 entries, 72 / 72 exits** (1 closed by the test's end) | $3,652 | $3,853 * |
+| 1 Jul – 16 Oct 2026 | v1.30 (meta + regime + exhaustion) | 47 | **47 / 47 entries and exits** | $3,792 | $3,784 |
+| 5 Jan – 30 Jun 2026 | v1.30 | 96 | **96 / 96 entries and exits** | $8,189 | $8,166 |
+
+\* The gap is the trade MT5 closed at the test's end ($231) plus swaps; the other gaps are swaps.
+
+Found while checking, and kept in the engine:
+- Blueberry's trade session blocks stops. They waited for 01:01:00, not 01:00 quotes.
+- A target gapped through pays the better tick.
+- The regime features match MT5's own log to 8 decimals, and so do ATR (MT5's is a simple average of true range), ER and volatility.
+
+One MT5 refusal is **not** modelled. On a $25,000 test account the rig's `XAUUSD_BB` takes about 10% margin ($13,970 per 0.28 lot), and
+MT5 refused a second position ("not enough money", 13 Feb 06:30). `mt5_check.py` therefore uses a $200,000 deposit.
+
+Because this is a Python copy of an EA, rerun `mt5_check.py` after any change to `vsisa_engine.py` or the EA, before trusting a number.
+The CLAUDE.md tester exception does not cover this app.
+
+### What v1.30 does on Blueberry's 2026 ticks (engine, 0.28 lots, no swap)
+
+| | Trades | Wins | Net | PF | Max DD | Jan–Jun (ML in-sample) | Jul–Dec (ML out of sample) |
+|---|---|---|---|---|---|---|---|
+| **v1.30 defaults, random delay** (the page) | 169 | 51.5% | +$11,139 | 1.96 | $1,110 | +$7,838 · 56.7% | +$3,301 · 44.4% |
+| v1.30 defaults, no delay | 169 | 53.3% | +$12,545 | 2.11 | $1,089 | +$8,394 · 58.8% | +$4,151 · 45.8% |
+| ML off (meta / regime / exhaustion 0), random delay | 297 | 41.8% | +$15,797 | 1.68 | $1,639 | +$8,644 · 42.9% | +$7,152 · 39.8% |
+| ML off, no delay | 297 | 41.1% | +$13,201 | 1.55 | $1,711 | +$7,264 · 41.8% | +$5,938 · 39.8% |
+
+- **The ML filters were trained on Axi data before 1 Jul 2026**, so Jan–Jun is in-sample for them.
+- **Out of sample on this feed (Jul–Dec), they cost money:** +$3,301 with them, +$7,152 without (random delay). They do buy a
+  higher PF and a smaller drawdown. This is a hypothesis to take to MT5, not a finding.
+- **The feed is Blueberry, not the Axi feed VSISA was tuned on** (see below).
 
 ## Start
 
 1. Double-click `start_vsisa.bat`, or run `py VSISA/TurtleTraderVSISA/server.py`.
 2. Open http://127.0.0.1:8776/.
-3. The first time after a data build, load `/api/uhv_setups?ds=year1` once (about 1 minute).
+3. The page shows VSISA v1.30's defaults (the primary save "VSISA v1.30 defaults"). The first load after a data build takes about 20 seconds.
 
 ## The chart: 5-minute candles
 
@@ -22,8 +70,13 @@ Zee, 2026-12-12: *"i think this strategy runs on 5 minute timeframe.. so can you
 
 The chart opens on **5-minute candles** (66,799 for 2026). The **5 min / 1 min** switch next to the title is remembered by the browser.
 The server joins the 1-minute candles (`/api/bars?ds=year1&tf=5`), recomputes ADX / ATR on them, and shows volume as ticks per 5 minutes.
-**The tester itself still runs on the 1-minute candles and the real ticks.** Each trade, setup and event is drawn on the 5-minute
-candle that holds it. When VSISA's own rules are built, they will read the 5-minute candles.
+VSISA's engine reads these 5-minute candles and fills on the real ticks. On the 1-minute chart each trade is drawn on the minute that
+holds it. Each trade is marked with its setup:
+- **loud**: the loudest setup candle
+- **reaction**: the reaction candle
+- **a dotted line**: the extreme it swept (the fake break)
+
+The **setups** switch shows every setup found, taken or not.
 
 ## The data: Blueberry XAUUSD real ticks, 2026
 
@@ -47,16 +100,16 @@ Build of 2026-12-12:
 
 ## What to know before trusting a number
 
-- **Every result here is a hypothesis.** The CLAUDE.md tester exception covers only Turtle TV UHV on PrimeXBT EUR/USD, with a passing
-  `mt5_parity.py`. Nothing has been checked against MT5 for gold. A gold setting is promoted by MT5 (`../mt5/VSISA.mq5`'s rig
-  tooling), not here.
+- **Every result here is a hypothesis.** The CLAUDE.md tester exception covers only Turtle TV UHV on PrimeXBT EUR/USD. This engine
+  matched MT5 on 216 of 216 trades (above), but a setting is still promoted by an MT5 run (`mt5_check.py`, or `../research/`'s rig
+  tooling), not by this page.
 - **The feed is Blueberry.** VSISA was tuned and validated on **Axi**'s XAUUSD.pro feed, and the broker feed changed its results
   before (same EA, 17 Sep to 8 Oct: Axi positive, Blueberry −$801). Axi XAUUSD.pro ticks for Jan–Oct 2026 exist in the Axi terminal if
   that feed is wanted.
-- **The EUR/USD settings do not transfer.** Only `STARTER` was copied, and on gold it loses heavily: on the page 19,900 trades, 94.1% wins, −$658,822 at 1 lot (PF 0.03): many tiny wins, a few huge losses.
-  Its stops and targets were sized in EUR/USD pips; here a pip is $0.10 of gold against a $0.18 median spread. Gold needs its own geometry.
+- **The swap is not charged** (MT5 charged $7-$31 over these windows), and a test account's margin can refuse trades the engine takes.
 - **Deploy is switched off in this copy** (`deploy.py` refuses): its pips are gold-scaled and no EA reads them yet, so a deploy would
   push a EUR/USD EA with gold numbers to the PXBT trading terminal. The other MT5 tools (`make_ea_from_settings.py`, `mt5_parity.py`,
   Check in MT5 / Export to MT5, the Dexter MT5 runs) still name EUR/USD EAs and symbols: do not use them here until they are pointed at XAUUSD.
-- Labels inside some panels (the settings header, Exit Lab, Stress Lab, the Take Profit Lab) still say PrimeXBT / EUR/USD or show
-  prices in engine units (x 0.001); the chart, legend, trade list and events show dollars.
+- **Only Overview, Months, Weekdays and List of trades are shown.** The other tabs (Exit Lab, Optimizer, Detector Lab, Game ...) and
+  the buttons "Check in MT5", "Export to MT5" and "take TradingView settings" were built for UHV or Saad and are hidden until they are
+  rebuilt for VSISA.
