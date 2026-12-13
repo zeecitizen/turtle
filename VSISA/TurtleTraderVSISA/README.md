@@ -17,7 +17,7 @@ code"*). The UHV labels, camel line and settings are gone; the settings panel is
 | The rules | `vsisa_engine.py`: a line-by-line translation of `../mt5/VSISA.mq5` v1.30. It covers `Detect` (laws 2-8, 13), `DetectFade` (law 14), `CamelDir` / `TrendDir` on M30 (law 9), `VolStats` / `SwingLen`, `Fire` (stop floor / cap, targets, lots), `RatchetCheck`, `BreakEvenCheck` and MlBar's exhaustion close. They run in the EA's order, once per closed 5-minute candle. |
 | The ML filters | The EA's own model files: `mt5/VsisaMetaModel.mqh`, `VsisaRegimeModel.mqh` and `VsisaExhaustModel.mqh`, translated to Python when the app starts (`vsisa_models.py`), so a retrain flows straight in. |
 | The settings panel | Parsed from `VSISA.mq5`'s `input` lines and `//---` groups. Inputs the engine does not translate are marked "(MT5 only)": OANDA volume, the retrace re-entry, the test-bar exit, risk-% sizing, compounding, the DRL lot policy. |
-| Execution | MT5's, as measured: the order is sent on the first tick of the new candle and fills after MT5's random delay (`InpVxDelay` 1, the default; 0 = none). Stops and targets are held at the broker, and both fill at the tick that crosses them. Nothing fills, and no market order is accepted, outside Blueberry's trade session (01:01–23:59 server time; 23:58 on Fridays). No swap is charged. Commission is `InpVxCommLot` (Blueberry: 0). |
+| Execution | MT5's. Checked trade for trade with no delay; the random delay reuses Turtle TV UHV's EUR/USD-calibrated model, and MT5's own random-delay runs land mostly inside its range (below): the order is sent on the first tick of the new candle and fills after MT5's random delay (`InpVxDelay` 1, the default; 0 = none). Stops and targets are held at the broker, and both fill at the tick that crosses them. Nothing fills, and no market order is accepted, outside Blueberry's trade session (01:01–23:59 server time; 23:58 on Fridays). No swap is charged. Commission is `InpVxCommLot` (Blueberry: 0). |
 
 ### Checked against MT5, trade by trade
 
@@ -31,7 +31,10 @@ code"*). The UHV labels, camel line and settings are gone; the settings panel is
 | 1 Jul – 16 Oct 2026 | v1.30 (meta + regime + exhaustion) | 47 | **47 / 47 entries and exits** | $3,792 | $3,784 |
 | 5 Jan – 30 Jun 2026 | v1.30 | 96 | **96 / 96 entries and exits** | $8,189 | $8,166 |
 
-\* The gap is the trade MT5 closed at the test's end ($231) plus swaps; the other gaps are swaps.
+\* Leaving out the trade MT5 closed at the test's end ($231) and MT5's swap, the two agree to the cent.
+
+MT5's nets include swap, which on these positions was a **credit** (+$31, +$8 and +$23), and the engine leaves swap out. Without it, the
+trade profit matches within $0.56 over the 96 trades.
 
 Found while checking, and kept in the engine:
 - Blueberry's trade session blocks stops. They waited for 01:01:00, not 01:00 quotes.
@@ -44,19 +47,33 @@ MT5 refused a second position ("not enough money", 13 Feb 06:30). `mt5_check.py`
 Because this is a Python copy of an EA, rerun `mt5_check.py` after any change to `vsisa_engine.py` or the EA, before trusting a number.
 The CLAUDE.md tester exception does not cover this app.
 
-### What v1.30 does on Blueberry's 2026 ticks (engine, 0.28 lots, no swap)
+### What v1.30 does on Blueberry's ticks: MT5 first
 
-| | Trades | Wins | Net | PF | Max DD | Jan–Jun (ML in-sample) | Jul–Dec (ML out of sample) |
-|---|---|---|---|---|---|---|---|
-| **v1.30 defaults, random delay** (the page) | 169 | 51.5% | +$11,139 | 1.96 | $1,110 | +$7,838 · 56.7% | +$3,301 · 44.4% |
-| v1.30 defaults, no delay | 169 | 53.3% | +$12,545 | 2.11 | $1,089 | +$8,394 · 58.8% | +$4,151 · 45.8% |
-| ML off (meta / regime / exhaustion 0), random delay | 297 | 41.8% | +$15,797 | 1.68 | $1,639 | +$8,644 · 42.9% | +$7,152 · 39.8% |
-| ML off, no delay | 297 | 41.1% | +$13,201 | 1.55 | $1,711 | +$7,264 · 41.8% | +$5,938 · 39.8% |
+**MT5's own random-delay runs** (`VSISA.mq5` in the Blueberry rig on `XAUUSD_BB`, 5 Jan – 16 Oct 2026, 0.28 lots, $200k deposit; the
+reports are in `simdata/mt5_check/vsisa_rd_*.htm`):
+
+| MT5, random delay | Trades | Net | PF | 5 Jan – 30 Jun | 1 Jul – 16 Oct |
+|---|---|---|---|---|---|
+| **v1.30 defaults (ML on)** | 144 | **+$13,308** | **2.48** | +$9,372 | +$3,936 (47 trades) |
+| ML off (meta / regime / exhaustion 0) | 261 | +$11,576 | 1.56 | +$7,084 | +$4,492 (73 trades) |
 
 - **The ML filters were trained on Axi data before 1 Jul 2026**, so Jan–Jun is in-sample for them.
-- **Out of sample on this feed (Jul–Dec), they cost money:** +$3,301 with them, +$7,152 without (random delay). They do buy a
-  higher PF and a smaller drawdown. This is a hypothesis to take to MT5, not a finding.
-- **The feed is Blueberry, not the Axi feed VSISA was tuned on** (see below).
+- **On the MT5-checked span after training (1 Jul – 16 Oct)**, ML on and ML off are close: +$3,936 vs +$4,492 with random delay, and
+  +$3,792 vs +$3,652 with no delay.
+
+**The engine (Python, a hypothesis)** adds what MT5 cannot check yet, 17 Oct – 9 Dec (`XAUUSD_BB` ends on 17 Oct). These are averages over
+random-delay draws 1–10, with the range:
+
+| Engine, random delay, seeds 1–10 | 5 Jan – 30 Jun | 1 Jul – 16 Oct | 17 Oct – 9 Dec | Whole 2026 |
+|---|---|---|---|---|
+| v1.30 defaults (ML on) | +$8,328 (7,838 .. 9,278) | +$4,108 (3,477 .. 4,939) | −$116 (−430 .. 197) | +$12,321 (11,139 .. 13,330) |
+| ML off | +$8,403 (7,307 .. 9,737) | +$4,296 (3,945 .. 5,009) | +$2,132 (2,057 .. 2,205) | +$14,831 (13,378 .. 15,859) |
+
+- **The two settings part ways only after 17 Oct, where no MT5 check exists yet.** Whether the ML filters help is open until
+  `XAUUSD_BB` is extended past 17 Oct and MT5 runs that stretch.
+- **MT5's random-delay runs mostly fall within the engine's ten-draw ranges.** The exception is ML off in Jan–Jun: MT5 made $7,084, just
+  below the engine's lowest draw ($7,307).
+- **The page shows one draw (`InpVxDelaySeed` 1).** For v1.30 defaults it is the lowest of the ten (+$11,139 for the year).
 
 ## Start
 
@@ -106,7 +123,7 @@ Build of 2026-12-12:
 - **The feed is Blueberry.** VSISA was tuned and validated on **Axi**'s XAUUSD.pro feed, and the broker feed changed its results
   before (same EA, 17 Sep to 8 Oct: Axi positive, Blueberry −$801). Axi XAUUSD.pro ticks for Jan–Oct 2026 exist in the Axi terminal if
   that feed is wanted.
-- **The swap is not charged** (MT5 charged $7-$31 over these windows), and a test account's margin can refuse trades the engine takes.
+- **Swap is left out.** MT5 credited $8-$31 over these windows. A test account's margin can also refuse trades the engine takes.
 - **Deploy is switched off in this copy** (`deploy.py` refuses): its pips are gold-scaled and no EA reads them yet, so a deploy would
   push a EUR/USD EA with gold numbers to the PXBT trading terminal. The other MT5 tools (`make_ea_from_settings.py`, `mt5_parity.py`,
   Check in MT5 / Export to MT5, the Dexter MT5 runs) still name EUR/USD EAs and symbols: do not use them here until they are pointed at XAUUSD.
