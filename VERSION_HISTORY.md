@@ -4344,3 +4344,17 @@ implement it so its not happening again" and, for the 19 Nov loss, "work hard on
   a year for this strategy; the same-fills comparison does.
 - Full report: daily_reports/2026-12/REPORT_2026-12-15_saad_c_news_and_tail_losses.md. Scripts: monitor/saad_view/news_study/.
 - Not deployed: SSH to the AWS instance (new IP 16.171.62.12) timed out on port 22 while RDP answered.
+
+### Saad_C_MaxPos3 v1.42 - 2026-12-15 - the news filter's live calendar, hardened
+
+- Live, `NewsLoad()` reads MT5's calendar again every minute while no listed release is loaded (the calendar may not be synced when the
+  EA is attached); otherwise hourly as in v1.41.
+- Every live load prints `[NEWS] N listed releases loaded; next: <time>` so the Experts log shows the filter is armed.
+- Compiled 0 errors on the Blueberry rig. With `InpNewsMode` 0 (the default) trading is identical to v1.39.
+- Corrections to v1.41's entry:
+  - **Both parts of the pasted time-decay idea fail.** After 45 min, taking entry + $0.10 on the next bounce cost -$118,948 over 4 years in
+    the tester (21 losers saved, 604 slow winners cut), negative in both halves for every variant.
+  - **The tester-side costs:** the 8-hour news rule cost $9.8k / $20.4k / $14.8k in the tester's 2023 / 2024 / 2025, and the $20 cap was
+    $5k-$27k a year worse there.
+  - **At the live day-loss threshold** (InpDayLossPct 0.09 on $200k = about 1% of $18k), MT5 gives 2026 +$48.6k and 2025 +$48.6k.
+  - The EA has traded on the AWS demo since 2 Nov.

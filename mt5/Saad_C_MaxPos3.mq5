@@ -34,7 +34,7 @@
 //| 1 gold pip = 10 points ($0.10). Hours are broker server hours.   |
 //+------------------------------------------------------------------+
 #property copyright "turtle"
-#property version   "1.41"
+#property version   "1.42"
 #property strict
 
 // Defaults from C_maxpos3_export.json (Claude (saved setting -> EA), 2026-11-02)
@@ -44,6 +44,8 @@
 //        open trades InpNewsCloseMins before it. Releases = InpNewsEvents (name prefixes, USD; empty = every high-impact USD event).
 //        Live: CalendarValueHistory, refreshed hourly. Strategy Tester (no calendar there): Common Files InpNewsFile, written by
 //        mt5/NewsCalendarExport.mq5. OFF by default (0): trading identical to v1.39 (v1.40 = Saad_strategy_15min's skip log, not in this file).
+// v1.42 (2026-12-15): live, the calendar is read again every minute while no listed release is loaded (MT5's calendar may not be synced at
+//        attach), and every load prints the next listed release to the Experts log, so the journal shows the filter is armed.
 #include <Trade/Trade.mqh>
 #resource "\\Indicators\\SaadEMAs.ex5"   // v1.22: EMA 9 (blue) + EMA 50 (red) drawn thick, embedded: no separate install
 #include "MlxFeatures.mqh"                // v1.39: the ML gate's per-bar features (monitor/saad_view/mlx/FEATURE_SPEC.md) - keep the .mqh beside the EA
@@ -963,6 +965,10 @@ void NewsLoad()
    for (int i = 0; i < n; i++) if (m == 0 || tmp[i] != g_news[m - 1]) g_news[m++] = tmp[i];
    ArrayResize(g_news, m);
    g_newsLoaded = TimeCurrent();
+   if (!MQLInfoInteger(MQL_TESTER)) {
+      int i = NewsNext(TimeCurrent());
+      PrintFormat("[NEWS] %d listed releases loaded; next: %s", ArraySize(g_news), i < ArraySize(g_news) ? TimeToString(g_news[i]) : "none in the calendar window");
+   }
 }
 int NewsNext(datetime t)           // index of the first release at or after t (size = none)
 {
@@ -979,7 +985,7 @@ bool NewsBlocked(datetime t)       // inside [release - InpNewsBefore, release +
 void NewsTick()                    // hourly refresh live; mode 2: flatten before the release
 {
    if (InpNewsMode <= 0) return;
-   if (!MQLInfoInteger(MQL_TESTER) && TimeCurrent() - g_newsLoaded >= 3600) NewsLoad();
+   if (!MQLInfoInteger(MQL_TESTER) && (TimeCurrent() - g_newsLoaded >= 3600 || (ArraySize(g_news) == 0 && TimeCurrent() - g_newsLoaded >= 60))) NewsLoad();   // v1.42
    if (InpNewsMode < 2) return;
    int i = NewsNext(TimeCurrent());
    if (i >= ArraySize(g_news) || g_news[i] == g_newsClosedFor || g_news[i] - TimeCurrent() > InpNewsCloseMins * 60) return;

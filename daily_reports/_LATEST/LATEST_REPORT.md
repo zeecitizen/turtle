@@ -48,6 +48,10 @@ changes smaller than about $20-30k a year here.**
 
 Win rate is about 94%; break-even is about 92.9% (a win is ~$400, a loss ~$5,200). Losses like 19 November come about twice a month.
 
+The live EA stops taking setups once equity, open trades included, is 1% below the day's start (`InpDayLossPct` 1). On $18k that
+is about $180, so the $200k runs above let more trades through. The same rule at the live threshold (`InpDayLossPct` 0.09 on $200k)
+gives 2026 **+$48.6k** (434 trades, drawdown $20.0k) and 2025 **+$48.6k** (387 trades, drawdown $17.0k), close to the baseline.
+
 ### 1. News (FOMC / CPI / NFP, or every high-impact USD release)
 
 Effect of a news rule, measured on the same fills:
@@ -64,9 +68,11 @@ Effect of a news rule, measured on the same fills:
 
 ### 2. The pasted fixes for 19 November
 
-**Time-decay exit:**
-- Close after 4 candles: MT5 2026 **+$6.6k** (win rate 85%) against about +$46k.
-- Tester: −$268k over 4 years.
+**Time-decay exit.** It had two parts, and both fail:
+- **Hard close at 4 candles:** MT5 2026 **+$6.6k** (win rate 85%) against about +$46k; tester −$268k over 4 years.
+- **"Breakeven-exit mode" after 45 min** (take entry + $0.10 on the next bounce, keep the stop): tester −$118,948 over 4 years.
+  - It saves 21 losers but cuts 604 slow winners; break-even would need 1 saved loser per 13 cut winners, and this gets 1 per 29.
+  - Every variant loses in both halves (30-120 min, +$0.10 to +$1.00): from −$25k to −$164k (`news_study/bounce_exit.py`).
 - A quarter of this strategy's winners take over an hour to reach $2. **Refuted.**
 
 **Session blackout 07:00-09:30 and 13:30-15:30 UTC:**
@@ -100,16 +106,24 @@ Effect of a news rule, measured on the same fills:
 - **OFF by default**, because it loses money in 2023-2025.
 - Compiled with 0 errors on the PXBT rig, and tested in MT5 (the runs above).
 
+**v1.42** (same day): live, the calendar is read again every minute while no listed release is loaded (MT5's calendar may not be synced
+at attach), and each load prints the next listed release to the Experts log. Compiled 0 errors on the Blueberry rig.
+
 **Not deployed.** SSH to the AWS instance timed out on port 22 at its new IP 16.171.62.12, while RDP answered. The new password is in the
-private login files only.
+private login files only. The live EA is unchanged (v1.39).
 
 ## Recommendation (Zee decides)
 
 1. **Size by risk:** `InpRiskPct` 5-10 instead of fixed 2 lots. This is what keeps a −$5,200-type loss from being a quarter of the account.
+   - At today's $18,160, `InpRiskPct` 10 trades about 0.69 lots: a win is about +$138, a full stop about −$1,800.
+   - `InpRiskPct` 5 trades about 0.34 lots: a win is about +$68, a full stop about −$880.
+   - At 2 lots, 9 and 10 Dec together cost $10,412, about 57% of the current balance.
 2. Optional insurance, about neutral on profit:
    - the Friday close (`InpXFriHour` 20)
-   - the 8-hour FOMC / CPI / NFP rule (`InpNewsMode` 1, `InpNewsBefore` 480, `InpNewsAfter` 60): it would have blocked both December losses, and cost about $5k in 2025
-   - the $20 cap
-3. Do **not** add a clock exit or a session blackout: both are refuted in MT5 and in the tester.
+   - the 8-hour FOMC / CPI / NFP rule (`InpNewsMode` 1, `InpNewsBefore` 480, `InpNewsAfter` 60). It would have blocked both December
+     losses, but it cost $5.0k in MT5 2025 (both runs), and $9.8k / $20.4k / $14.8k in the tester's 2023 / 2024 / 2025.
+   - the 1-hour version (`InpNewsBefore` 60, `InpNewsAfter` 30) blocks only 10 Dec, and cost $2-5k a year in the tester, every year.
+   - the $20 cap: about neutral in MT5, but $5k-$27k a year worse in the tester, with more (smaller) big losses.
+3. Do **not** add a clock exit (either part) or a session blackout: refuted in MT5 and/or in the tester.
 
 Scripts: `monitor/saad_view/news_study/`. MT5 reports are in the rig, and copies are in the session scratchpad.
