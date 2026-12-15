@@ -4313,3 +4313,34 @@ Tester exits for these saves are only stop or target (no lab exits active), so t
   ONION 29: 4,381 / 40 / 99.09% -> 68.0% (54 stops, -$3,849), broker-target 98.77% (-$8,382), no delay 99.04% (-$2,259).
 - Each save carries `mt5_replay` (median, per run, broker_tp, nodelay, tester on the same window); the Saved table's MT5 Winrate column falls back to it
   (static/app.js mtWrCell). Median-run reports copied to monitor/TurtleTVUHV/runs/UhvRP2_NN_dK_mt5.htm.
+
+### Saad_C_MaxPos3 v1.41 - 2026-12-15 - news filter (off), and what the 9-10 Dec / 19 Nov losses really were
+
+Zee: "on 9th and 10th there was a -5206 loss trade on both days .. FOMC and CPI news ... find out how we can avoid such loss on news.. and
+implement it so its not happening again" and, for the 19 Nov loss, "work hard on finding a solution, this is bread and butter for me".
+
+- **v1.41 adds `InpNewsMode`** (MT5's economic calendar live; Common Files `news_calendar.csv` in the tester, written by the new script
+  `mt5/NewsCalendarExport.mq5`: 15,564 USD events Nov 2022 - Jan 2027). **OFF by default**: with it off v1.41 trades exactly as v1.39.
+- **The losses were not hit by a release.** PXBT's server clock is UTC:
+  - 9 Dec: stopped at 14:50, four hours **before** FOMC (19:00), in the steady run-up.
+  - 10 Dec: stopped at 13:20, ten minutes **before** CPI (13:30).
+  - 19 Nov: a 07:24 BUY that bled 5 h, with no release that day before 13:30.
+  - MT5 on PXBT XAUUSDp (rig C:\mt5_rig_pxbt, random delay) reproduces all three live trades.
+- **News rules are not durable.** Same-fills effect of "no entries 60 min before .. 30 after FOMC / CPI / NFP":
+  - tester: 2023 -$4.7k, 2024 -$2.7k, 2025 -$3.5k, 2026 -$3.1k
+  - MT5 2025: -$2.5k / -$2.0k
+  - MT5 2026: +$1.6k / +$5.7k / +$1.0k
+  - The 8-hour version (it blocks both December losses): MT5 2025 -$5.0k twice, 2026 +$4.5k to +$10.8k.
+  - Closing open trades before a release: -$36k to -$120k over 4 years (tester).
+- **The pasted 19-Nov fixes:**
+  - Close after 4 candles: MT5 2026 +$6.6k vs about +$46k (WR 85%); tester -$268k. A quarter of the winners take over 1 h. Refuted.
+  - Session blackout: 07:00 and 13:00 UTC are among the best hours. Refuted.
+  - **Risk sizing is the fix that matters.** MT5 2026 from $10k: fixed 2 lots wiped the account by March; `InpRiskPct` 5 made +$4,549
+    (worst -$1,110); `InpRiskPct` 10 made +$14,005 (worst -$2,817, drawdown $6,206).
+- **Insurance, about neutral on profit (MT5):**
+  - `InpXLossCap` 20: 2026 avg +$48.6k vs +$46.3k, drawdown $15.4k vs $23.5k; 2025 avg +$52.6k vs +$56.5k; worst trade about -$4.4k.
+  - `InpXFriHour` 20: 2026 +$59.0k / +$59.8k; 2025 +$50.3k / +$48.4k. It removes the weekend-gap losses (-$9,014 on 26 Apr).
+- **MT5 random-delay noise:** the same setting gave +$36.9k / +$48.0k / +$53.9k on 2026. One run cannot separate changes under about $20-30k
+  a year for this strategy; the same-fills comparison does.
+- Full report: daily_reports/2026-12/REPORT_2026-12-15_saad_c_news_and_tail_losses.md. Scripts: monitor/saad_view/news_study/.
+- Not deployed: SSH to the AWS instance (new IP 16.171.62.12) timed out on port 22 while RDP answered.

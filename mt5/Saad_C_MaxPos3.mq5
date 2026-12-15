@@ -34,10 +34,16 @@
 //| 1 gold pip = 10 points ($0.10). Hours are broker server hours.   |
 //+------------------------------------------------------------------+
 #property copyright "turtle"
-#property version   "1.39"
+#property version   "1.41"
 #property strict
 
 // Defaults from C_maxpos3_export.json (Claude (saved setting -> EA), 2026-11-02)
+// v1.41 (2026-12-15, Zee: "-5206 loss trade on both days ... during a news event on 9th and 10th, FOMC and CPI news ... find out how we can
+//        avoid such loss on news.. and implement it"): InpNewsMode - a news filter on MT5's own economic calendar. 1 = no new setups or
+//        entries from InpNewsBefore minutes before a listed release until InpNewsAfter minutes after it; 2 = the same AND close this EA's
+//        open trades InpNewsCloseMins before it. Releases = InpNewsEvents (name prefixes, USD; empty = every high-impact USD event).
+//        Live: CalendarValueHistory, refreshed hourly. Strategy Tester (no calendar there): Common Files InpNewsFile, written by
+//        mt5/NewsCalendarExport.mq5. OFF by default (0): trading identical to v1.39 (v1.40 = Saad_strategy_15min's skip log, not in this file).
 #include <Trade/Trade.mqh>
 #resource "\\Indicators\\SaadEMAs.ex5"   // v1.22: EMA 9 (blue) + EMA 50 (red) drawn thick, embedded: no separate install
 #include "MlxFeatures.mqh"                // v1.39: the ML gate's per-bar features (monitor/saad_view/mlx/FEATURE_SPEC.md) - keep the .mqh beside the EA
@@ -315,6 +321,14 @@ input bool   InpMlFilter    = false;  // InpMlFilter — v1.39: ONNX gate: a BUY
 input double InpMlThresh    = 0.75;   // InpMlThresh — v1.39: the probability an entry must clear
 input string InpMlDir       = "MLX";  // InpMlDir — v1.39: folder with meta.json, base_1.onnx, base_2.onnx (MQL5/Files first, then Common Files)
 input bool   InpMlLog       = false;  // InpMlLog — v1.39: one row per M15 candle with P(down) / P(none) / P(up) to Common Files mlx_probs_<symbol>.csv (parity)
+input group "News filter (v1.41, Zee 2026-12-15) - MT5's economic calendar live, Common Files InpNewsFile in the Strategy Tester"
+input int    InpNewsMode    = 0;      // InpNewsMode — v1.41: 0 off · 1 no new setups / entries around a listed release · 2 also close open trades before it
+input int    InpNewsBefore  = 60;     // InpNewsBefore — v1.41: minutes before the release: no new setups / entries
+input int    InpNewsAfter   = 30;     // InpNewsAfter — v1.41: minutes after the release: no new setups / entries
+input int    InpNewsCloseMins = 5;    // InpNewsCloseMins — v1.41: mode 2: close this EA's open trades this many minutes before the release
+input string InpNewsEvents  = "Fed Interest Rate Decision,FOMC Press Conference,CPI m/m,Nonfarm Payrolls"; // InpNewsEvents — v1.41: USD releases (name prefixes, comma-separated; empty = every high-impact USD event)
+input string InpNewsFile    = "news_calendar.csv"; // InpNewsFile — v1.41: Common Files calendar for the Strategy Tester (mt5/NewsCalendarExport.mq5)
+input int    InpNewsSrvOffH = -99;    // InpNewsSrvOffH — v1.41: this broker's server clock minus UTC, hours (-99 = ask the terminal live; 0 in the tester)
 
 CTrade   trade;
 int      hFast = INVALID_HANDLE, hSlow = INVALID_HANDLE, hAtr = INVALID_HANDLE, hHtf = INVALID_HANDLE, hAdx = INVALID_HANDLE;
@@ -892,6 +906,95 @@ void EmasShow()   // v1.22: same candles and periods the EA trades on, so the li
    if (g_hEmas == INVALID_HANDLE || !ChartIndicatorAdd(0, 0, g_hEmas)) PrintFormat("[SAAD] could not draw the EMAs (error %d)", GetLastError());
 }
 
+//--- v1.41 news filter -------------------------------------------------------------------------------------------------------
+datetime g_news[];                 // release times, on THIS broker's server clock, sorted
+datetime g_newsLoaded = 0, g_newsClosedFor = 0;
+int      g_skipNews = 0, g_newsCloses = 0;
+string   g_newsNames[];
+bool NewsListed(string name)
+{
+   if (ArraySize(g_newsNames) == 0) return true;
+   for (int i = 0; i < ArraySize(g_newsNames); i++) if (g_newsNames[i] != "" && StringFind(name, g_newsNames[i]) == 0) return true;
+   return false;
+}
+long NewsSrvOffset()               // this server's clock minus UTC, seconds
+{
+   if (InpNewsSrvOffH != -99) return (long)InpNewsSrvOffH * 3600;
+   if (MQLInfoInteger(MQL_TESTER)) return 0;
+   return (long)MathRound((double)(TimeTradeServer() - TimeGMT()) / 1800.0) * 1800;
+}
+void NewsAdd(datetime t, datetime &tmp[], int &n) { if (t <= 0) return; for (int i = n - 1; i >= 0 && i >= n - 50; i--) if (tmp[i] == t) return; ArrayResize(tmp, n + 1, 4096); tmp[n++] = t; }
+void NewsLoad()
+{
+   if (InpNewsMode <= 0) return;
+   ArrayFree(g_newsNames);
+   if (InpNewsEvents != "") { StringSplit(InpNewsEvents, ',', g_newsNames); for (int i = 0; i < ArraySize(g_newsNames); i++) { StringTrimLeft(g_newsNames[i]); StringTrimRight(g_newsNames[i]); } }
+   datetime tmp[]; int n = 0;
+   long off = NewsSrvOffset();
+   // the exported calendar (the only source in the Strategy Tester)
+   int h = FileOpen(InpNewsFile, FILE_READ | FILE_CSV | FILE_ANSI | FILE_COMMON | FILE_SHARE_READ, ',');
+   if (h != INVALID_HANDLE) {
+      for (int k = 0; k < 11 && !FileIsEnding(h); k++) FileReadString(h);                    // header
+      while (!FileIsEnding(h)) {
+         string st = FileReadString(h), so = FileReadString(h), cur = FileReadString(h), imp = FileReadString(h), mode = FileReadString(h);
+         FileReadString(h); FileReadString(h); string name = FileReadString(h);
+         FileReadString(h); FileReadString(h); FileReadString(h);
+         if (cur != "USD" || mode != "0") continue;
+         if (InpNewsEvents == "" ? imp != "3" : !NewsListed(name)) continue;
+         NewsAdd((datetime)(StringToTime(st) - StringToInteger(so) + off), tmp, n);
+      }
+      FileClose(h);
+   }
+   else if (MQLInfoInteger(MQL_TESTER)) PrintFormat("[NEWS] no %s in Common Files: the tester has no calendar - run mt5/NewsCalendarExport.mq5 once", InpNewsFile);
+   // MT5's own calendar, live only (it does not work inside the Strategy Tester)
+   if (!MQLInfoInteger(MQL_TESTER)) {
+      MqlCalendarValue v[];
+      if (CalendarValueHistory(v, TimeTradeServer() - 2 * 86400, TimeTradeServer() + 8 * 86400, NULL, "USD") > 0)
+         for (int i = 0; i < ArraySize(v); i++) {
+            MqlCalendarEvent e;
+            if (!CalendarEventById(v[i].event_id, e) || e.time_mode != CALENDAR_TIMEMODE_DATETIME) continue;
+            if (InpNewsEvents == "" ? e.importance != CALENDAR_IMPORTANCE_HIGH : !NewsListed(e.name)) continue;
+            NewsAdd(v[i].time, tmp, n);
+         }
+   }
+   ArraySort(tmp);
+   int m = 0;
+   ArrayResize(g_news, n);
+   for (int i = 0; i < n; i++) if (m == 0 || tmp[i] != g_news[m - 1]) g_news[m++] = tmp[i];
+   ArrayResize(g_news, m);
+   g_newsLoaded = TimeCurrent();
+}
+int NewsNext(datetime t)           // index of the first release at or after t (size = none)
+{
+   int lo = 0, hi = ArraySize(g_news);
+   while (lo < hi) { int m = (lo + hi) / 2; if (g_news[m] < t) lo = m + 1; else hi = m; }
+   return lo;
+}
+bool NewsBlocked(datetime t)       // inside [release - InpNewsBefore, release + InpNewsAfter] of some listed release
+{
+   if (InpNewsMode <= 0 || ArraySize(g_news) == 0) return false;
+   int i = NewsNext(t - InpNewsAfter * 60);
+   return i < ArraySize(g_news) && g_news[i] <= t + InpNewsBefore * 60;
+}
+void NewsTick()                    // hourly refresh live; mode 2: flatten before the release
+{
+   if (InpNewsMode <= 0) return;
+   if (!MQLInfoInteger(MQL_TESTER) && TimeCurrent() - g_newsLoaded >= 3600) NewsLoad();
+   if (InpNewsMode < 2) return;
+   int i = NewsNext(TimeCurrent());
+   if (i >= ArraySize(g_news) || g_news[i] == g_newsClosedFor || g_news[i] - TimeCurrent() > InpNewsCloseMins * 60) return;
+   g_newsClosedFor = g_news[i];
+   for (int k = PositionsTotal() - 1; k >= 0; k--) {
+      ulong t = PositionGetTicket(k);
+      if (t == 0 || PositionGetString(POSITION_SYMBOL) != _Symbol || PositionGetInteger(POSITION_MAGIC) != InpMagicNumber) continue;
+      int j = FindPos(t);
+      if (j >= 0) g_pos[j].why = "news";
+      if (trade.PositionClose(t)) g_newsCloses++;
+   }
+   g_pSide = 0; g_aSide = 0;
+   Log(StringFormat("NEWS %s: open trades closed %d min before the release", TimeToString(g_news[i]), InpNewsCloseMins));
+}
+
 int OnInit()
 {
    EmasShow();
@@ -911,6 +1014,10 @@ int OnInit()
    if (hFast == INVALID_HANDLE || hSlow == INVALID_HANDLE || hAtr == INVALID_HANDLE) return INIT_FAILED;
    if ((InpMlFilter || InpMlLog) && !MlInit()) { Print("[ML] v1.39: the ML gate could not start - fix the model folder or switch InpMlFilter / InpMlLog off"); return INIT_FAILED; }
    trade.SetExpertMagicNumber(InpMagicNumber);
+   NewsLoad();
+   if (InpNewsMode > 0) PrintFormat("[NEWS] v1.41 mode %d: %d releases loaded (%s), no new trades %d min before .. %d min after%s", InpNewsMode, ArraySize(g_news),
+                                    InpNewsEvents == "" ? "every high-impact USD event" : InpNewsEvents, InpNewsBefore, InpNewsAfter,
+                                    InpNewsMode == 2 ? StringFormat(", open trades closed %d min before", InpNewsCloseMins) : "");
    if (MQLInfoInteger(MQL_TESTER) && !MQLInfoInteger(MQL_VISUAL_MODE)) trade.LogLevel(LOG_LEVEL_ERRORS);   // v1.12: agent logs were 381-866 MB
    PrintFormat("[SAAD-15min] v1.27 %s | stops level %d pts, freeze %d pts, spread now %d pts | SL %.0f pips, max risk $%.2f, ER %.2f/%d, hours %d-%d, trail %s N%d ride %s, maxPos %d",
                _Symbol, (int)SymbolInfoInteger(_Symbol, SYMBOL_TRADE_STOPS_LEVEL), (int)SymbolInfoInteger(_Symbol, SYMBOL_TRADE_FREEZE_LEVEL),
@@ -991,6 +1098,7 @@ void OnDeinit(const int reason)
    if (reason != REASON_CHARTCHANGE && reason != REASON_PARAMETERS) ChartIndicatorDelete(0, 0, "SaadEMAs");
    if (hDexAtr != INVALID_HANDLE) IndicatorRelease(hDexAtr);
    MlRelease();   // v1.39
+   if (InpNewsMode > 0) PrintFormat("[SAAD] v1.41 news: %d setups / entries skipped, %d trades closed before a release (%d releases loaded)", g_skipNews, g_newsCloses, ArraySize(g_news));
    if (InpMlFilter) PrintFormat("[SAAD] v1.39 ML gate: %d entries skipped (P not above %.2f), %d without a probability", g_skipMl, InpMlThresh, g_mlNoP);
    if (InpAdxMin > 0 || InpAtrMinUsd > 0 || InpAtrMaxUsd > 0) PrintFormat("[SAAD] v1.24 gates: ADX %d, volatility %d", g_skipAdx, g_skipVol);
    PrintFormat("[SAAD] chart-test: stand-aside ghosts %d, unticked-box skips %d", g_ghosts, g_bandSkips);
@@ -1713,6 +1821,7 @@ double DayPnl()
 void TryEntry()
 {
    if (g_pSide == 0 || ArraySize(g_pos) >= InpMaxPos || g_gSide != 0) return;
+   if (NewsBlocked(TimeCurrent())) { g_skipNews++; DSkip(g_pSide, "news"); g_pSide = 0; return; }   // v1.41
    if (InpNoNewMins > 0 && MinsToClose() <= InpNoNewMins) { g_skipClose++; DSkip(g_pSide, "too close to the day's close"); g_pSide = 0; return; }
    double bid = SymbolInfoDouble(_Symbol, SYMBOL_BID), ask = SymbolInfoDouble(_Symbol, SYMBOL_ASK);
    double pip = Pip();
@@ -1765,6 +1874,7 @@ void TryEntry()
 void TryDip()
 {
    if (g_aSide == 0 || ArraySize(g_pos) >= InpMaxPos || g_gSide != 0) return;
+   if (NewsBlocked(TimeCurrent())) { g_skipNews++; g_aSide = 0; return; }   // v1.41
    double bid = SymbolInfoDouble(_Symbol, SYMBOL_BID), ask = SymbolInfoDouble(_Symbol, SYMBOL_ASK);
    int side = g_aSide;
    if (side > 0 ? ask > g_aLevel : bid < g_aLevel) return;
@@ -2050,6 +2160,7 @@ void OnTick()
    if (dn.day_of_year != g_dayKey) { g_dayKey = dn.day_of_year; g_dayStartEq = AccountInfoDouble(ACCOUNT_EQUITY); }
    SyncPos();
    DayCloseCheck();
+   NewsTick();                                  // v1.41
    SyncPos();
    ProbeTick();
    ManageTick();
@@ -2105,6 +2216,7 @@ void DetectSetup()
    if (TimeCurrent() < g_coolUntil) return;
    int shape = Shape(1);
    if (shape == 0) return;
+   if (NewsBlocked(TimeCurrent())) { g_skipNews++; return; }   // v1.41: no new setup inside a news window
    MqlDateTime dt; TimeToStruct(iTime(_Symbol, PERIOD_CURRENT, 1), dt);
    if (dt.hour < InpSessFrom || dt.hour >= InpSessTo) return;
    if (InpSkipDow >= 0 && dt.day_of_week == InpSkipDow) return;

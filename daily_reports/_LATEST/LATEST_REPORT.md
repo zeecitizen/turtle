@@ -1,109 +1,115 @@
-# 9 November 2026 — "Twice an hour" study: the best configuration that trades 2+ times every weekday hour
+# 15 December 2026: the −$5,206 losses on 9 and 10 December (FOMC / CPI) and the −$5,378 loss on 19 November
 
-Zee: *"i want you to study this strategy and find out the best possible configuration: 1. that has minimum losses -> has a high
-winrate 2. it trades atleast twice every hour everyday ... in the end you'll say something like: ok, we can trade twice per hour
-at a maximum winrate of X, and we'll have atleast Y losses per day which cannot be cut down further"*
+Zee: *"this account history tells us that on 9th and 10th there was a -5206 loss trade on both days .. it means that during a news event
+on 9th and 10th , FOMC and CPI news, our strategy didnot work. Your task is to find out how we can avoid such loss on news.. and implement
+it so its not happening again."* And, on 19 November: *"work hard on finding a solution, this is bread and butter for me"*. He also pasted
+three suggested fixes: a time-decay exit, dynamic lot sizing, and a London-open / New-York-open session blackout.
 
-**Every number here is a tester estimate** (Python UHV engine on PrimeXBT EUR/USD ticks, `sim.data("year1")`: 209 days with
-data, 6 Mar – 4 Nov 2026 = 174 weekdays + 35 Sundays). Python generates the hypothesis; MT5 / live fills promote it. Nothing
-here is promoted. Geometry frozen at the 12-09-37 family (SL beyond 22.5, RR 1, FixTp 0.1, instant entry, latency 0).
+The EA is `mt5/Saad_C_MaxPos3.mq5`. It runs on the AWS PXBT demo account 1365989, XAUUSDp M15, at 2 lots:
+- target about $2 (about +$400 a win)
+- stop 95 pips beyond the setup candle (about $26, −$5,200 a loss)
+- up to 3 positions at once
 
-## Verdict
-**ok, we can trade twice per hour at a maximum win rate of 98.46%, and we'll have at least 1 loss per weekday (179 losses on
-174 weekdays) which cannot be cut down further** — with hour 21 UTC (the 5 pm New York rollover) as the one hour the market
-itself cannot fill (even taking every setup it reaches 2 trades on only half the weekdays).
+## What the three losses were
 
-Saved as **`settings/saved/TWICE AN HOUR - 2+ trades every weekday hour, 98.46 pct (11656 trades).json`** (source
-detector_lab over the ALL SETUPS base; result stored: 11,656 trades, net −$22,120, PF 0.44 at 1 lot).
+PXBT's server clock is UTC. Blueberry's own minutes show the 9 Dec stop at exactly the live time, and MT5's calendar export gave offset 0.
 
-| | trades | per weekday | per hour | losses | WR | net (tester, 1 lot) |
-|---|---|---|---|---|---|---|
-| ALL SETUPS (start) | 25,694 | 144.8 | 6.0 | 570 | 97.78% | −$88,388 |
-| **TWICE AN HOUR (saved)** | **11,656** | **65.9** | **2.7** | **179** | **98.46%** | −$22,120 |
-| if the rule is only a daily AVERAGE of 2/hour (48/day) | 8,579 | 49 | 2.0 avg | 107 | 98.75% | −$12,443 (hours 21–23 UTC nearly empty — breaks "every hour") |
-| Zee's 100% save (976) for scale | 976 | 5.6 | 0.2 | 0 | 100% | +$1,534 (trades 07–20 UTC only) |
+| Live loss | Trade | The release |
+|---|---|---|
+| 19 Nov, −$5,378 | BUY 07:24 → stop 12:15 UTC (5 h) | none: the first release that day was 13:30 (Philly Fed, claims) |
+| 9 Dec, −$5,206 | SELL 12:20 → stop 14:50 UTC | FOMC at **19:00** UTC: the stop came **4 h before** it, in the steady run-up from $3,770 to $3,797 |
+| 10 Dec, −$5,206 | SELL 13:00 → stop 13:20 UTC | CPI at **13:30** UTC: the stop came **10 min before** it |
 
-The changes from ALL SETUPS (10 inputs): `InpUhvNoClose 1` (no entries 16:45–17:45 NY), `InpUhvMaxTrigSpread 0.7`,
-`InpUhvMinTicks 10`, `InpUhvSpikeAtr 4`, `InpUhvMaxFlips60 0.5` with `InpUhvFlipsBars 30`, `InpUhvMinSpanAtr 1`,
-`InpUhvWickFake 1`, `InpUhvWall 2`, `InpMaxPos 2` (two positions at once instead of every setup).
+**None of them was hit by a release.** The two December losses were caught by the drift *before* the news, and 19 November is an ordinary
+slow loser.
 
-## How "2 trades every hour" was measured
-Weekdays only (Sunday has 3 hours of data). For every UTC hour-of-day the weekday total must be ≥ 2 × 174 = 348 trades, i.e.
-an average of two per hour in EVERY hour, except hour 21 UTC which is excluded as unreachable (320 weekday trades even with
-every setup taken). The saved setting's hours: 349–589 trades each (hour 22 UTC = 349, the binding one; hour 21 = 15).
-"cov2" = share of weekday-hours that actually had ≥ 2 trades: 95% at ALL SETUPS, 67% at the saved setting (the average is
-2.7/hour but the trades cluster).
+MT5's Strategy Tester on PXBT's own XAUUSDp ticks (rig `C:\mt5_rig_pxbt`, random delay) reproduces all three live losses:
+- 07:24:34, −$5,248
+- 12:20:47, −$5,194
+- 13:00:30, −$4,582
 
-## Where the losses live (ALL SETUPS, by UTC hour)
-Hours 09–15 lose 1.0–1.7%; 19–20 lose 3–4%; **hour 21 loses 11%** and 22 loses 3.9%; Asia 03–07 loses 2.1–2.6%. Keeping
-every hour alive means keeping the Asian and post-rollover losses — that is why the strict rule caps at ~98.5% while the
-07–20 UTC settings reach 99.4–100%.
+## What was tested
 
-## The searches (all full-engine, 4-worker pool, scratchpad `hourly/greedy.py`, `swap.py`)
-Greedy from ALL SETUPS: every round tries every tightening of every engine input (190–225 candidates: every Detector Lab
-grid value, every loss filter, sessions that don't delete hours, risk manager, zones, Saad switches, positions) and accepts
-only rows that keep every hour ≥ 348.
-- precision-first pick (most losses removed per trade removed): 29 cuts → 15,050 / 239 / 98.41%, stopped at the floor.
-- most-losses-first pick: 6 cuts → 10,149 / 226 / 97.77% (worse — big blunt cuts spend the frequency budget).
-- max-win-rate pick: 10 cuts → 11,399 / 177 / 98.45%; a continuation found nothing feasible.
-- swap search from that point (loosen one applied filter back, tighten any other: 2,018 runs): best 11,656 / 179 / 98.46%
-  (MaxAtrPips back off, MinTicks 10) = the saved setting. Gains of 0.01–0.02 points are noise: **the frontier is flat at
-  ~98.45% between 11,000 and 15,000 trades under the every-hour rule.**
-- daily-average floor (48/weekday, hours free): 42 cuts → 8,579 / 107 / 98.75%, hours 21–23 UTC at 36–70 trades total.
+Three methods were used:
+- **The 4-year Turtle TV tester** (Blueberry, 2023 – 9 Dec 2026): 2,006 trades, 96.41%, +$419,624, 67 big losses. A hypothesis only.
+- **MT5 on PXBT XAUUSDp, random delay**: 2026 three runs, 2025 two runs.
+- **"Same fills"**: each rule applied to the trades of an MT5 run, to remove the run-to-run noise.
 
-## Caveats
-In-sample on the same 209 days. Net is negative at every setting above ~2,000 trades (loss:win geometry ≈ 11:1, see
-`project_frequency_frontier`): win rate alone hides it, so the saved setting is a frequency/WR answer, not a P&L answer.
-MT5 Strategy Tester (random delay) is the promotion step before anything touches money.
+The noise is large. The same setting gave +$36.9k, +$48.0k and +$53.9k on 2026. In 2026 "2 positions" and "3 positions" trade
+identically (a third position never opened), yet their single runs differed by $31k. **One MT5 run per setting cannot separate
+changes smaller than about $20-30k a year here.**
 
-## MT5 Strategy Tester on the saved winner (evening, Zee: "can you run mt5 tester on it")
-EA `ZeeUHV_TurtleTV` **v1.03** (the save's 8 loss filters + `InpMaxPos` ported from the engine; defaults = the save), rig `C:\mt5_rig_pxbt`,
-PrimeXBT EURUSDp **100% real ticks**, 6 Mar-5 Nov 2026, random delay, $100k, 1 lot. Two EA bugs fixed on the way (a rejected Friday close
-dropped the round and orphaned the position; a position appearing after the delayed order read as closed).
+### The baseline (the live setting, 2 lots)
 
-| | trades | full stops | WR | net |
+| MT5 PXBT, random delay | Runs | Average net | Average drawdown | Big losses / year |
 |---|---|---|---|---|
-| Turtle TV tester | 11,656 | 179 (1.54%) | 98.46% | -$22,120 |
-| **MT5 run 3 (clean)** | **11,244** | **179 (1.6%)** | **81.5%** ($0 exits as wins) / **68.5%** strict | **-$21,556**, PF 0.56, DD $22k |
+| 2025 | +$52.8k, +$60.1k | **+$56.5k** | $17.1k | 21-22 |
+| 2026 (to 15 Dec) | +$36.9k, +$48.0k, +$53.9k | **+$46.3k** | $23.5k | 24-26 |
 
-Exits in MT5: 179 full stops (-$42.6k), 26 mid losses, 1,875 small losses (16.7%, -$5.2k), 1,458 at $0 (13.0%), 4,238 wins of $0-2,
-3,467 wins over $2 (+$27.3k). **The entries, filters and structural loss rate match the tester; the 0.1-pip target does not survive execution**
-(the same finding as v1.01 on 5 Nov). The saved setting's row shows the MT5 result; report file `monitor/TurtleTVUHV/runs/ZeeUHV_TurtleTV_TWICE_AN_HOUR_mt5.htm`.
+Win rate is about 94%; break-even is about 92.9% (a win is ~$400, a loss ~$5,200). Losses like 19 November come about twice a month.
 
-### MT5 target sweep (Zee: "sweep it") - same EA, rig, period, delay; only the fixed target and the position limit move
-| target (pips) | positions | trades | per hour | full stops | $0 + small-loss exits | WR (>0) | net | PF |
-|---|---|---|---|---|---|---|---|---|
-| 0.2 | 2 | 10,043 | 2.4 | 224 (2.2%) | 1495 | 82.58% | $-22,055 | 0.62 |
-| 0.3 | 2 | 9,388 | 2.2 | 242 (2.6%) | 875 | 87.86% | $-16,687 | 0.72 |
-| 0.5 | 2 | 8,408 | 2.0 | 274 (3.3%) | 437 | 91.26% | $-15,752 | 0.77 |
-| 0.6 | 2 | 7,863 | 1.9 | 288 (3.7%) | 269 | 92.64% | $-11,357 | 0.84 |
-| 0.8 | 2 | 7,306 | 1.7 | 308 (4.2%) | 155 | 93.38% | $-8,584 | 0.88 |
-| 1 | 2 | 6,472 | 1.5 | 327 (5.1%) | 94 | 93.17% | $-6,709 | 0.92 |
-| 1.5 | 2 | 5,442 | 1.3 | 374 (6.9%) | 31 | 92.12% | $-7,099 | 0.92 |
-| 2 | 2 | 4,605 | 1.1 | 403 (8.8%) | 17 | 90.42% | $-5,683 | 0.94 |
-| 3 | 2 | 3,632 | 0.9 | 431 (11.9%) | 8 | 87.14% | $-4,900 | 0.95 |
-| 0.8 | 4 | 10,861 | 2.6 | 484 (4.5%) | 214 | 93.21% | $-20,592 | 0.82 |
-| 1 | 4 | 9,963 | 2.4 | 527 (5.3%) | 107 | 93.23% | $-15,065 | 0.88 |
-| 0.8 | unlimited | 14,336 | 3.4 | 673 (4.7%) | 250 | 93.25% | $-33,713 | 0.79 |
-| 1 | unlimited | 14,334 | 3.4 | 827 (5.8%) | 130 | 92.96% | $-36,734 | 0.82 |
-| 1.5 | unlimited | 14,335 | 3.4 | 1057 (7.4%) | 68 | 91.7% | $-34,194 | 0.87 |
+### 1. News (FOMC / CPI / NFP, or every high-impact USD release)
 
-The win rate peaks at 0.8-1.0 pip (93%); wider targets lose more full stops than they save $0 exits. Longer rounds block new setups under the
-2-position limit, so 4 positions restore the frequency: **target 1.0 pip + 4 positions = 9,963 trades (2.4/hour), 527 full stops (5.3%), WR 93.2%
-strictly positive, net -$15,065, PF 0.88, DD 17%** - saved as `TWICE AN HOUR - MT5 tuned, target 1.0 pip, 4 positions (MT5 93.2 pct, 2.4 per hour)`
-with its MT5 receipt in the row. Unlimited positions trade 3.4/hour at the same WR but double the drawdown. Net is negative at every target: a
-22.5-pip stop against a 1-pip target needs > 95.7% to break even, and MT5 gives 93%.
+Effect of a news rule, measured on the same fills:
 
-## Also today
-- **11 Nov night: Claude played Golden Gravity LIVE on the applied setting (2026-11-07 12-09-37 + extender)** while Zee slept, through the game's own
-  /api/act (fund live -> shoot -> ack), coin cut to 1,000 EUR for the night (the setting's 22.5-pip stop = $2.26 risk per round vs a $0.01 target; at
-  5,000 EUR it would have been ~$11 of a $20 account) and restored to 5,000 at exit. **25 rounds, 25 wins (all 0.1-pip target hits), +$0.32, balance
-  $20.32 -> $20.64**, 23:12-06:15 UTC (4:12-11:15 AM PKT); 13 sells / 12 buys; 15 rounds settled in under 2 min, the slowest took 2 h 9 min. Two signals
-  skipped in the 20:45-23:00 UTC dead hours. Receipts: scratchpad play/play.log + play/rounds.jsonl. Live, not Python - but 25 rounds is 1/7 of a loss
-  at the tester's 1.5% stop rate, so it proves the plumbing (signal -> fill -> broker-held stop/target), not the win rate.
-- **10 Nov: data extended to today.** Zee exported PrimeXBT ticks 1-10 Nov (EURUSD_tick_data/PrimeXBTMT5Downloads/EURUSDp_202611012206_202611101458.csv); the same recipe as year1 (bid OHLC, tick count, mean spread: zero diff on 4,413 overlap minutes) appended 5,197 bars + 1.32 M ticks: year1 now 254,431 bars, 6 Mar - 10 Nov 14:57 UTC. Setups rebuilt (3,691; 91 on 5-10 Nov); TWICE AN HOUR save 11,656 -> 11,930 trades, WR 98.5% unchanged. Repeatable: py monitor/TurtleTVUHV/append_ticks.py <tick csv> (stop the server first; backups in simdata/backup).
-- Turtle TV UHV: Detector Lab save handler stored no `result` (it read the cache's JSON bytes as a dict) — fixed in
-  `server.py`, server restarted, Zee's tab reloaded; the TWICE AN HOUR save back-filled through `/api/sim`.
-- 🔭 scan results table sortable (click a column: desc → asc → scan rank); Saved settings table sortable + one-line rows;
-  Overview "Trades per day" card; STARTER (10,761) and ALL SETUPS (25,694, `InpMaxPos 0`) saves; `InpMaxPos` added to the
-  engine (1 = one at a time, N = up to N open, 0 = every setup).
+| Rule | Tester 2023 | 2024 | 2025 | 2026 | MT5 2025 (2 runs) | MT5 2026 (3 runs) |
+|---|---|---|---|---|---|---|
+| no entries 60 min before … 30 after FOMC / CPI / NFP | −$4.7k | −$2.7k | −$3.5k | −$3.1k | −$2.5k, −$2.0k | +$1.6k, +$5.7k, +$1.0k |
+| no entries 8 h before … 1 h after FOMC / CPI / NFP | −$9.8k | −$20.4k | −$14.8k | +$2.5k | −$5.0k, −$5.0k | +$7.3k, +$10.8k, +$4.5k |
+| no entries 30 / 30 around every high-impact release | | | | | −$2.7k, −$8.2k | +$3.3k, +$1.5k, −$4.4k |
+
+- **Closing open trades a few minutes before a release** costs $36k-$120k over 4 years in the tester. Trades still open at a release have usually been losing for a while, and holding lets many recover to the $2.
+- **Trades entered around FOMC, CPI and NFP lose less often than average** (1-3% vs 3.6%).
+- **2026 is the only year in which these rules help.** They are not a durable fix.
+
+### 2. The pasted fixes for 19 November
+
+**Time-decay exit:**
+- Close after 4 candles: MT5 2026 **+$6.6k** (win rate 85%) against about +$46k.
+- Tester: −$268k over 4 years.
+- A quarter of this strategy's winners take over an hour to reach $2. **Refuted.**
+
+**Session blackout 07:00-09:30 and 13:30-15:30 UTC:**
+- 07:00 UTC is one of the best hours (94 trades, 1 loss, +$31.6k).
+- 13:00 UTC is the best (+$54k).
+- Only 08:00 UTC is negative (−$2.5k). **Refuted.**
+
+**Dynamic lot sizing** (`InpRiskPct`, already in the EA) is **the fix that matters**:
+- MT5 2026 from $10,000 at the live 2 lots: the account was **wiped out by March** (−$11,000: 11 big losses in Jan-Mar).
+- 5% risk a trade: +$4,549, worst trade −$1,110, drawdown $2,901.
+- 10% risk a trade: **+$14,005**, worst trade −$2,817, drawdown $6,206.
+- Today 2 lots on $18,160 risks about **29% of the account** per loss.
+
+### 3. Other levers, MT5
+
+| Change | 2025 (2 runs) | 2026 | Worst trade |
+|---|---|---|---|
+| stop never beyond $20 (`InpXLossCap` 20) | +$42.6k, +$62.6k (base avg +$56.5k) | 3 runs: avg +$48.6k (base +$46.3k), drawdown $15.4k vs $23.5k | −$4.1k to −$4.6k (base −$5.6k to −$9.3k) |
+| Friday close 20:00 server (`InpXFriHour` 20) | +$50.3k, +$48.4k | 2 runs: +$59.0k, +$59.8k | about −$6.0k (base up to −$9.3k: weekend gaps) |
+| 2 positions instead of 3 | | the same as 3 in 2026 (a third never opened); tester 4 years +$8k, worst day −$10.4k vs −$15.6k | |
+
+- **Weekend gaps break through the stop.** A BUY on Friday 24 Apr reopened $18.76 below its stop: −$9,014.
+- The cap and the Friday close are **insurance**: about neutral over two years, smaller worst trades.
+
+## What was implemented
+
+**`Saad_C_MaxPos3` v1.41: a news filter on MT5's own economic calendar.**
+- `InpNewsMode`: 1 = no new setups or entries from `InpNewsBefore` min before to `InpNewsAfter` min after; 2 = also close open trades `InpNewsCloseMins` before.
+- `InpNewsEvents` default: FOMC decision and press conference, CPI, NFP.
+- Live it reads the calendar every hour. The tester reads `Common Files news_calendar.csv`, written by `mt5/NewsCalendarExport.mq5`.
+- **OFF by default**, because it loses money in 2023-2025.
+- Compiled with 0 errors on the PXBT rig, and tested in MT5 (the runs above).
+
+**Not deployed.** SSH to the AWS instance timed out on port 22 at its new IP 16.171.62.12, while RDP answered. The new password is in the
+private login files only.
+
+## Recommendation (Zee decides)
+
+1. **Size by risk:** `InpRiskPct` 5-10 instead of fixed 2 lots. This is what keeps a −$5,200-type loss from being a quarter of the account.
+2. Optional insurance, about neutral on profit:
+   - the Friday close (`InpXFriHour` 20)
+   - the 8-hour FOMC / CPI / NFP rule (`InpNewsMode` 1, `InpNewsBefore` 480, `InpNewsAfter` 60): it would have blocked both December losses, and cost about $5k in 2025
+   - the $20 cap
+3. Do **not** add a clock exit or a session blackout: both are refuted in MT5 and in the tester.
+
+Scripts: `monitor/saad_view/news_study/`. MT5 reports are in the rig, and copies are in the session scratchpad.
