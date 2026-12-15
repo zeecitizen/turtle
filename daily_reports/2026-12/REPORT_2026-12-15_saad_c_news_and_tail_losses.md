@@ -13,20 +13,21 @@ The EA is `mt5/Saad_C_MaxPos3.mq5`. It runs on the AWS PXBT demo account 1365989
 ## What the three losses were
 
 PXBT's server clock is UTC. Blueberry's own minutes show the 9 Dec stop at exactly the live time, and MT5's calendar export gave offset 0.
+Times below are Munich time (UTC+1 on all three dates), with UTC beside them.
 
-| Live loss | Trade | The release |
+| Live loss | Trade, Munich time (UTC) | The release |
 |---|---|---|
-| 19 Nov, −$5,378 | BUY 07:24 → stop 12:15 UTC (5 h) | none: the first release that day was 13:30 (Philly Fed, claims) |
-| 9 Dec, −$5,206 | SELL 12:20 → stop 14:50 UTC | FOMC at **19:00** UTC: the stop came **4 h before** it, in the steady run-up from $3,770 to $3,797 |
-| 10 Dec, −$5,206 | SELL 13:00 → stop 13:20 UTC | CPI at **13:30** UTC: the stop came **10 min before** it |
+| 19 Nov, −$5,378 | BUY 8:24 AM → stop 1:15 PM, 5 h (07:24 → 12:15 UTC) | none: the first release that day was 2:30 PM (13:30 UTC; Philly Fed, claims) |
+| 9 Dec, −$5,206 | SELL 1:20 PM → stop 3:50 PM (12:20 → 14:50 UTC) | FOMC at **8:00 PM** (19:00 UTC): the stop came **4 h before** it, in the steady run-up from $3,770 to $3,797 |
+| 10 Dec, −$5,206 | SELL 2:00 PM → stop 2:20 PM (13:00 → 13:20 UTC) | CPI at **2:30 PM** (13:30 UTC): the stop came **10 min before** it |
 
 **None of them was hit by a release.** The two December losses were caught by the drift *before* the news, and 19 November is an ordinary
 slow loser.
 
 MT5's Strategy Tester on PXBT's own XAUUSDp ticks (rig `C:\mt5_rig_pxbt`, random delay) reproduces all three live losses:
-- 07:24:34, −$5,248
-- 12:20:47, −$5,194
-- 13:00:30, −$4,582
+- 19 Nov, 8:24 AM (07:24:34 UTC): −$5,248
+- 9 Dec, 1:20 PM (12:20:47 UTC): −$5,194
+- 10 Dec, 2:00 PM (13:00:30 UTC): −$4,582
 
 ## What was tested
 
@@ -75,10 +76,10 @@ Effect of a news rule, measured on the same fills:
   - Every variant loses in both halves (30-120 min, +$0.10 to +$1.00): from −$25k to −$164k (`news_study/bounce_exit.py`).
 - A quarter of this strategy's winners take over an hour to reach $2. **Refuted.**
 
-**Session blackout 07:00-09:30 and 13:30-15:30 UTC:**
-- 07:00 UTC is one of the best hours (94 trades, 1 loss, +$31.6k).
-- 13:00 UTC is the best (+$54k).
-- Only 08:00 UTC is negative (−$2.5k). **Refuted.**
+**Session blackout 07:00-09:30 and 13:30-15:30 server time** (PXBT = UTC; Munich 8:00-10:30 AM and 2:30-4:30 PM in winter):
+- The 07:00 UTC hour (8 AM Munich in winter, 9 AM in summer) is one of the best (94 trades, 1 loss, +$31.6k).
+- The 13:00 UTC hour (2 PM Munich in winter) is the best (+$54k).
+- Only the 08:00 UTC hour (9 AM Munich in winter) is negative (−$2.5k). **Refuted.**
 
 **Dynamic lot sizing** (`InpRiskPct`, already in the EA) is **the fix that matters**:
 - MT5 2026 from $10,000 at the live 2 lots: the account was **wiped out by March** (−$11,000: 11 big losses in Jan-Mar).
@@ -91,7 +92,7 @@ Effect of a news rule, measured on the same fills:
 | Change | 2025 (2 runs) | 2026 | Worst trade |
 |---|---|---|---|
 | stop never beyond $20 (`InpXLossCap` 20) | +$42.6k, +$62.6k (base avg +$56.5k) | 3 runs: avg +$48.6k (base +$46.3k), drawdown $15.4k vs $23.5k | −$4.1k to −$4.6k (base −$5.6k to −$9.3k) |
-| Friday close 20:00 server (`InpXFriHour` 20) | +$50.3k, +$48.4k | 2 runs: +$59.0k, +$59.8k | about −$6.0k (base up to −$9.3k: weekend gaps) |
+| Friday close 20:00 server = 9 PM Munich in winter (`InpXFriHour` 20) | +$50.3k, +$48.4k | 2 runs: +$59.0k, +$59.8k | about −$6.0k (base up to −$9.3k: weekend gaps) |
 | 2 positions instead of 3 | | the same as 3 in 2026 (a third never opened); tester 4 years +$8k, worst day −$10.4k vs −$15.6k | |
 
 - **Weekend gaps break through the stop.** A BUY on Friday 24 Apr reopened $18.76 below its stop: −$9,014.
@@ -119,7 +120,7 @@ private login files only. The live EA is unchanged (v1.39).
    - `InpRiskPct` 5 trades about 0.34 lots: a win is about +$68, a full stop about −$880.
    - At 2 lots, 9 and 10 Dec together cost $10,412, about 57% of the current balance.
 2. Optional insurance, about neutral on profit:
-   - the Friday close (`InpXFriHour` 20)
+   - the Friday close (`InpXFriHour` 20: Friday 9 PM Munich in winter, 10 PM in summer)
    - the 8-hour FOMC / CPI / NFP rule (`InpNewsMode` 1, `InpNewsBefore` 480, `InpNewsAfter` 60). It would have blocked both December
      losses, but it cost $5.0k in MT5 2025 (both runs), and $9.8k / $20.4k / $14.8k in the tester's 2023 / 2024 / 2025.
    - the 1-hour version (`InpNewsBefore` 60, `InpNewsAfter` 30) blocks only 10 Dec, and cost $2-5k a year in the tester, every year.
