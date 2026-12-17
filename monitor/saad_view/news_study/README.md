@@ -13,3 +13,5 @@ Zee 2026-12-15. Study of the AWS EA `mt5/Saad_C_MaxPos3.mq5` (setting `../settin
 | `mt5_saad.py`, `mt5_batch*.py` | MT5 Strategy Tester runs on PXBT XAUUSDp (rig `C:\mt5_rig_pxbt`), random delay, one run each |
 
 Everything the tester prints is a hypothesis (CLAUDE.md). Blueberry server time is New York + 7 h; PXBT's is UTC.
+
+- `pre_news.py` (18 Dec): news-day classes, pre-release market behaviour vs matched ordinary days, forensic of the 67 big losses, walk-forward filters, the three live losses. Report: daily_reports/2026-12/REPORT_2026-12-18_pre_news_behaviour.md

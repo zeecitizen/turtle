@@ -1,130 +1,211 @@
-# 15 December 2026: the −$5,206 losses on 9 and 10 December (FOMC / CPI) and the −$5,378 loss on 19 November
+# 18 December 2026: does the market change before big USD news, and can the EA see a losing trade coming?
 
-Zee: *"this account history tells us that on 9th and 10th there was a -5206 loss trade on both days .. it means that during a news event
-on 9th and 10th , FOMC and CPI news, our strategy didnot work. Your task is to find out how we can avoid such loss on news.. and implement
-it so its not happening again."* And, on 19 November: *"work hard on finding a solution, this is bread and butter for me"*. He also pasted
-three suggested fixes: a time-decay exit, dynamic lot sizing, and a London-open / New-York-open session blackout.
+Zee: *"My objective is to understand why these trades fail, whether those failures are predictable, and whether we can avoid them
+without sacrificing a significant proportion of our profitable trades."* The idea to test first: before big news the market moves in
+one direction without pullbacks, so the $2 target never comes and the $26 stop does.
 
-The EA is `mt5/Saad_C_MaxPos3.mq5`. It runs on the AWS PXBT demo account 1365989, XAUUSDp M15, at 2 lots:
-- target about $2 (about +$400 a win)
-- stop 95 pips beyond the setup candle (about $26, −$5,200 a loss)
-- up to 3 positions at once
+**Short answer:**
+- **No, on four years of data.** Before FOMC, CPI, NFP and PCE, gold is *quieter* and *less* one-directional than on ordinary days,
+  not more.
+- **News days lose no more often.** The big-loss rate on those days is 3.45% against 3.43% on ordinary days.
+- **No measure at entry separates the 67 big losses from the winners**, and every filter chosen on past years lost money in the next
+  year.
+- **The losses look unpredictable with what the EA can see.** The trade size stays the lever.
 
-## What the three losses were
+Nothing in the EA was changed.
 
-PXBT's server clock is UTC. Blueberry's own minutes show the 9 Dec stop at exactly the live time, and MT5's calendar export gave offset 0.
-Times below are Munich time (UTC+1 on all three dates), with UTC beside them.
+## How it was tested
 
-| Live loss | Trade, Munich time (UTC) | The release |
+- **Trades:** the 4-year Turtle TV tester run of `Saad_C_MaxPos3`, the live setting (Blueberry, 2 Jan 2023 – 9 Dec 2026):
+  2,006 trades, 67 big losses (below −$1,000), 1,934 winners.
+- **Prices:** Blueberry's real 1-minute candles with their spread, plus **tick volume counted from 432 million raw ticks**. The candles
+  were built up to M5, M15, M30 and H1.
+- **Releases:** MT5's own economic calendar, in UTC. "Major" means FOMC decision, CPI, NFP and core PCE. "Other high-impact" means
+  MT5 importance 3, without the weekly oil stocks, jobless claims and bond auctions. "Ordinary" means a weekday with neither.
+- **Rules followed:**
+  - Every measure at an entry uses only candles that closed before the entry minute.
+  - Proportions get Wilson 95% intervals; averages get bootstrap intervals by day.
+  - Each family of tests is corrected for multiple comparisons (Benjamini-Hochberg q).
+  - Filters were chosen on 2023-24 and scored on 2025, then chosen on 2023-25 and scored on 2026.
+- **This is the tester, so a hypothesis only.** The MT5 step is discussed at the end.
+- **Script:** `monitor/saad_view/news_study/pre_news.py`. Full numbers: `out/pre_news.json`, printout `out/pre_news.out` (not in git).
+
+## 1. News days against ordinary days
+
+| Day type | Days | Trades | Win rate | Big losses (95% CI) | $ per trade (95% CI) | Avg minutes | Days with a big loss |
+|---|---|---|---|---|---|---|---|
+| FOMC | 32 | 91 | 93.4% | 5.5% (2.4-12.2) | +$95 (−246 to +361) | 94 | 4 (12.5%) |
+| CPI | 44 | 91 | 97.8% | **0.0%** (0-4.1) | +$414 (390 to 438) | 106 | 0 |
+| NFP | 45 | 116 | 97.4% | 2.6% (0.9-7.3) | +$275 (101 to 422) | 189 | 3 (6.7%) |
+| PCE | 45 | 108 | 94.4% | 5.6% (2.6-11.6) | +$96 (−231 to +325) | 245 | 5 (11.1%) |
+| Other high-impact | 419 | 726 | 96.7% | 3.2% (2.1-4.7) | +$217 (121 to 293) | 176 | 4.5% |
+| **Ordinary** | 439 | 874 | 96.5% | **3.4%** (2.4-4.9) | +$199 (118 to 266) | 161 | 6.2% |
+| **All four major types together** | 166 | 406 | | **3.45%** | +$218 | | |
+
+**Before and after the release, on the same days:**
+
+| Day type | Before: trades, big losses | After: trades, big losses |
 |---|---|---|
-| 19 Nov, −$5,378 | BUY 8:24 AM → stop 1:15 PM, 5 h (07:24 → 12:15 UTC) | none: the first release that day was 2:30 PM (13:30 UTC; Philly Fed, claims) |
-| 9 Dec, −$5,206 | SELL 1:20 PM → stop 3:50 PM (12:20 → 14:50 UTC) | FOMC at **8:00 PM** (19:00 UTC): the stop came **4 h before** it, in the steady run-up from $3,770 to $3,797 |
-| 10 Dec, −$5,206 | SELL 2:00 PM → stop 2:20 PM (13:00 → 13:20 UTC) | CPI at **2:30 PM** (13:30 UTC): the stop came **10 min before** it |
+| FOMC | 75, 6.7% | 16, 0% |
+| CPI | 53, 0% | 38, 0% |
+| NFP | 70, 1.4% | 46, 4.3% |
+| PCE | 68, 4.4% | 40, 7.5% |
 
-**None of them was hit by a release.** The two December losses were caught by the drift *before* the news, and 19 November is an ordinary
-slow loser.
+None of these differs from ordinary days beyond chance (Fisher p 0.10 to 1.00).
 
-MT5's Strategy Tester on PXBT's own XAUUSDp ticks (rig `C:\mt5_rig_pxbt`, random delay) reproduces all three live losses:
-- 19 Nov, 8:24 AM (07:24:34 UTC): −$5,248
-- 9 Dec, 1:20 PM (12:20:47 UTC): −$5,194
-- 10 Dec, 2:00 PM (13:00:30 UTC): −$4,582
+- **FOMC and PCE days look worse**: about 5.5% big losses against 3.4%, and a big-loss day about twice as often. This rests on 5 and
+  6 losses. Their intervals overlap ordinary days by a wide margin, so it is a lead to watch, not a finding.
+- **CPI days had no big loss in four years** (91 trades) until the live 10 Dec loss, which is after the tester's data ends.
+- **The losers' worst move against them (MAE)** is about $4-5 on every day type, and their best move in favour (MFE) about $3 (the
+  $2 target closes winners). The $26 losers are rare enough that the averages look alike.
+- **Maximum drawdown per day type is not comparable** (the samples differ in size). It is in `pre_news.json`.
 
-## What was tested
+## 2. How the market behaves in the hours before a major release
 
-Three methods were used:
-- **The 4-year Turtle TV tester** (Blueberry, 2023 – 9 Dec 2026): 2,006 trades, 96.41%, +$419,624, 67 big losses. A hypothesis only.
-- **MT5 on PXBT XAUUSDp, random delay**: 2026 three runs, 2025 two runs.
-- **"Same fills"**: each rule applied to the trades of an MT5 run, to remove the run-to-run noise.
+There were 170 releases (FOMC, CPI, NFP, PCE). Each window before a release was compared with the **same clock hours, same weekday,
+on up to 8 ordinary days within 8 weeks**. That removes the time-of-day effect and gold's changing volatility across the years. There
+were 206 tests (measure × timeframe × window), corrected for multiple comparisons.
 
-The noise is large. The same setting gave +$36.9k, +$48.0k and +$53.9k on 2026. In 2026 "2 positions" and "3 positions" trade
-identically (a third position never opened), yet their single runs differed by $31k. **One MT5 run per setting cannot separate
-changes smaller than about $20-30k a year here.**
+Ratio of the release day to ordinary days (* = significant after correction):
 
-### The baseline (the live setting, 2 lots)
+| Measure (M15 unless named) | 24-12 h | 12-8 h | 8-6 h | 6-4 h | 4-2 h | 2-1 h | 1-0.5 h | 0.5-0 h |
+|---|---|---|---|---|---|---|---|---|
+| ATR (volatility) | 0.97 | 0.89* | 0.87* | 0.91* | 0.91* | 0.88* | M1 0.85* | M1 0.94* |
+| Tick volume | 0.98 | 0.86* | 0.84* | 0.92* | 0.89* | 0.82* | M1 0.80* | M1 0.90* |
+| ADX (trend strength) | 0.94* | 0.98 | 0.98 | 0.97 | 0.93* | 0.93* | M5 0.92* | M5 0.92* |
+| Efficiency ratio (one-way movement) | 0.74* | 0.95 | 0.95 | 1.04 | 0.96 | 0.85* | M1 0.91* | M1 0.89* |
+| Spread | 0.99 | 1.00 | 0.99 | 0.98 | 0.98 | 0.99 | 1.00 | 1.02 |
+| Body / range of candles | 1.00 | 1.01 | 0.96* | 0.97 | 1.03 | 0.98 | | |
+| Longest run of same-colour candles | 0.99 | 1.05 | 0.96 | 0.99 | 0.96 | 0.97 | | |
+| $2 swings per hour | 1.00 | 0.90* | 0.90* | 0.92* | 0.89* | 0.82* | 0.83* | 0.99 |
+| P($2 pullback within 30 min of a 30-min move) | 1.01 | 0.95* | 0.93 | 0.97 | 1.01 | 0.96 | 0.86 | 1.32* |
+| **P($5 onward before a $2 pullback)** | 0.97 | 0.98 | **0.84*** | **0.84*** | **0.80*** | **0.81*** | 0.97 | 1.49 |
 
-| MT5 PXBT, random delay | Runs | Average net | Average drawdown | Big losses / year |
-|---|---|---|---|---|
-| 2025 | +$52.8k, +$60.1k | **+$56.5k** | $17.1k | 21-22 |
-| 2026 (to 15 Dec) | +$36.9k, +$48.0k, +$53.9k | **+$46.3k** | $23.5k | 24-26 |
+What this shows:
+- **Before a major release, gold is quieter:** 10-15% smaller candles and 10-20% less tick volume.
+- **It is less directional, not more:** lower ADX and efficiency ratio.
+- **The danger pattern is rarer:** a $5 run with no $2 pullback is about 20% *less* likely in the 8 hours before a release.
+- **The spread doesn't change** until the release.
+- **There are fewer $2 swings per hour**, but only in proportion to the lower volatility. The chance of a $2 pullback after a move
+  stays about the same.
 
-Win rate is about 94%; break-even is about 92.9% (a win is ~$400, a loss ~$5,200). Losses like 19 November come about twice a month.
+**The idea that the market drifts one way without pullbacks before news is not true on average**; it is closer to the opposite.
 
-The live EA stops taking setups once equity, open trades included, is 1% below the day's start (`InpDayLossPct` 1). On $18k that
-is about $180, so the $200k runs above let more trades through. The same rule at the live threshold (`InpDayLossPct` 0.09 on $200k)
-gives 2026 **+$48.6k** (434 trades, drawdown $20.0k) and 2025 **+$48.6k** (387 trades, drawdown $17.0k), close to the baseline.
+**Trades entered in each window before a major release** (big losses observed, against the number expected at the same UTC hours on
+ordinary days):
 
-### 1. News (FOMC / CPI / NFP, or every high-impact USD release)
+| Window | Trades | Big losses | Expected | Observed / expected (95% CI) | Win rate |
+|---|---|---|---|---|---|
+| 24-12 h | 116 | 1 | 3.7 | 0.27 (0.01-1.49) | 99.1% |
+| 12-8 h | 87 | 4 | 4.8 | 0.83 (0.23-2.13) | 95.4% |
+| 8-6 h | 31 | 2 | 0.5 | 4.36 (0.53-15.8) | 93.5% |
+| 6-4 h | 47 | 2 | 1.9 | 1.03 (0.12-3.71) | 95.7% |
+| 4-2 h | 34 | 1 | 1.2 | 0.86 (0.02-4.80) | 97.1% |
+| 2-1 h | 21 | 0 | 0.4 | 0 | 100% |
+| 1-0 h | 16 | 0 | 0.3 | 0 | 100% |
+| **All 24 h** | 352 | **10** | **12.8** | 0.78 | |
 
-Effect of a news rule, measured on the same fills:
+The 8-6 h window (2 losses against 0.5 expected) is the only one above its expected count. It rests on two trades, and its interval
+runs from 0.5 to 16.
 
-| Rule | Tester 2023 | 2024 | 2025 | 2026 | MT5 2025 (2 runs) | MT5 2026 (3 runs) |
-|---|---|---|---|---|---|---|
-| no entries 60 min before … 30 after FOMC / CPI / NFP | −$4.7k | −$2.7k | −$3.5k | −$3.1k | −$2.5k, −$2.0k | +$1.6k, +$5.7k, +$1.0k |
-| no entries 8 h before … 1 h after FOMC / CPI / NFP | −$9.8k | −$20.4k | −$14.8k | +$2.5k | −$5.0k, −$5.0k | +$7.3k, +$10.8k, +$4.5k |
-| no entries 30 / 30 around every high-impact release | | | | | −$2.7k, −$8.2k | +$3.3k, +$1.5k, −$4.4k |
+## 3. Forensic: the 67 big losses against the 1,934 winners
 
-- **Closing open trades a few minutes before a release** costs $36k-$120k over 4 years in the tester. Trades still open at a release have usually been losing for a while, and holding lets many recover to the $2.
-- **Trades entered around FOMC, CPI and NFP lose less often than average** (1-3% vs 3.6%).
-- **2026 is the only year in which these rules help.** They are not a durable fix.
+There were 43 measures at entry:
+- ATR (relative to its own 20-day median), ADX, candle body, candles in a row against the trade, efficiency ratio signed by the trade's
+  side, and tick volume (relative to the same time of day). Each on M1, M5, M15, M30 and H1.
+- How often price gave a $2 move in the trade's direction within an hour over the last 4 hours, and how often $10 against came first.
+- The chance of a $2 pullback after a move, and $2 swings in the last 4 hours.
+- The move over the last 4 hours and since the day's open, signed by side.
+- Spread, and hours to the next release.
 
-### 2. The pasted fixes for 19 November
+**Not one measure separates losers from winners after correction.** The best was ADX on M1 (losers' median 27.8 vs 31.7): AUC 0.42,
+uncorrected p 0.018, corrected q 0.36. An AUC of 0.5 means no information.
 
-**Time-decay exit.** It had two parts, and both fail:
-- **Hard close at 4 candles:** MT5 2026 **+$6.6k** (win rate 85%) against about +$46k; tester −$268k over 4 years.
-- **"Breakeven-exit mode" after 45 min** (take entry + $0.10 on the next bounce, keep the stop): tester −$118,948 over 4 years.
-  - It saves 21 losers but cuts 604 slow winners; break-even would need 1 saved loser per 13 cut winners, and this gets 1 per 29.
-  - Every variant loses in both halves (30-120 min, +$0.10 to +$1.00): from −$25k to −$164k (`news_study/bounce_exit.py`).
-- A quarter of this strategy's winners take over an hour to reach $2. **Refuted.**
+Every condition you listed, as a share of losers against a share of winners:
 
-**Session blackout 07:00-09:30 and 13:30-15:30 server time** (PXBT = UTC; Munich 8:00-10:30 AM and 2:30-4:30 PM in winter):
-- The 07:00 UTC hour (8 AM Munich in winter, 9 AM in summer) is one of the best (94 trades, 1 loss, +$31.6k).
-- The 13:00 UTC hour (2 PM Munich in winter) is the best (+$54k).
-- Only the 08:00 UTC hour (9 AM Munich in winter) is negative (−$2.5k). **Refuted.**
+| Condition at entry | Big losses | Winners |
+|---|---|---|
+| Major release later the same day | 13.4% | 13.3% |
+| Major release within 8 h | 7.5% | 7.4% |
+| Volatility abnormally high (top 10%) | 4.5% | 10.0% |
+| Volatility abnormally low (bottom 10%) | 9.0% | 10.0% |
+| Strong one-way movement against the trade (efficiency, bottom 10%) | 11.9% | 10.0% |
+| Strong trend (ADX, top 10%) | 9.0% | 10.0% |
+| Few $2 retracements in the last 4 h (bottom 10%) | 7.5% | 9.6% |
+| $2 rarely came in the trade's direction (bottom 10%) | 6.0% | 9.8% |
+| Tick volume abnormally high / low (top / bottom 10%) | 9.0% / 7.5% | 10.0% / 10.0% |
+| Sustained 4-h move against the trade (bottom 10%) | 11.9% | 10.0% |
+| Spread wide (top 10%) | 9.0% | 9.4% |
 
-**Dynamic lot sizing** (`InpRiskPct`, already in the EA) is **the fix that matters**:
-- MT5 2026 from $10,000 at the live 2 lots: the account was **wiped out by March** (−$11,000: 11 big losses in Jan-Mar).
-- 5% risk a trade: +$4,549, worst trade −$1,110, drawdown $2,901.
-- 10% risk a trade: **+$14,005**, worst trade −$2,817, drawdown $6,206.
-- Today 2 lots on $18,160 risks about **29% of the account** per loss.
+None differs from chance (every corrected q = 1.00). **"Low retracement probability" — the external reviewer's main suspect — is, if
+anything, slightly less common before a loss.**
 
-### 3. Other levers, MT5
+The data can see only so much. With 67 losses, a measure strong enough to pay for a filter would have shown up. To break even, a
+filter must find about 1 loss in every 13 trades it blocks, against 1 in 30 on average, so about a 2.2× concentration. That is an AUC
+of roughly 0.6 or more, and nothing came close. Weak effects can't be ruled out, but they would block more profit than they save.
 
-| Change | 2025 (2 runs) | 2026 | Worst trade |
+## 4. A market-condition filter: chosen on the past, scored on the next year
+
+Three families were searched:
+- **Calendar only:** no entries 0.5 to 24 h before a major release, or before the release on its day.
+- **Indicator only:** every measure above, both tails, at the 80th to 97.5th percentile of the training years.
+- **Combined:** near a release *and* an indicator beyond its 80th or 90th percentile.
+
+The best rule of each family on the training years was then scored on the next year. A logistic model on every measure, blocking
+its riskiest 5% of entries, was scored the same way.
+
+| Fold | Family | Best rule on the training years | Training | **Next year** | Blocked in the test year |
+|---|---|---|---|---|---|
+| 2023-24 → 2025 | calendar | no entries 30 min before | −$3.2k | **−$1.0k** | 2 wins |
+| | indicator | ADX M1 below 16.9 | +$11.6k | **−$4.9k** | 26 wins, 1 big loss |
+| | combined | within 24 h AND M5 body above 0.68 | +$7.3k | **−$4.5k** | 11 wins |
+| | logistic | riskiest 5% | | **−$0.6k** (AUC 0.67) | 15 wins, 1 big loss |
+| 2023-25 → 2026 | calendar | no entries 30 min before | −$4.1k | **−$0.8k** | 2 wins |
+| | indicator | ADX M1 below 17.1 | +$11.5k | **−$13.0k** | 31 wins |
+| | combined | within 24 h AND M30 volume below 0.65 | +$7.5k | **−$7.1k** | 16 wins |
+| | logistic | riskiest 5% | | **−$17.8k** (AUC 0.51) | 79 wins, 3 big losses |
+
+- **Every family loses money in both test years**, and drawdown doesn't improve.
+- **The training gains were no better than chance.** With the P&L shuffled at random among the training trades, the search found
+  gains as large 20% to 99% of the time.
+- **No calendar rule helped even in training**, so its "best" is simply the one that blocks the fewest trades.
+- These are post-filter estimates (the trades are removed without re-running the EA). With nothing surviving, that doesn't change
+  the verdict.
+
+**On MT5:** your plan said "repeated MT5 runs". They only make sense for a filter that survives out of sample, and none did. Under our
+rule the tester can only reject here, and there is nothing to promote. If you want a specific rule tested anyway (for example "no
+entries on FOMC or PCE days"), I'll add it to a test copy of the EA and run it repeatedly in MT5 on PXBT.
+
+## 5. The three live losses, on PXBT's own candles
+
+Percentiles are among the tester's 1,934 winners.
+
+| | 19 Nov BUY | 9 Dec SELL | 10 Dec SELL |
 |---|---|---|---|
-| stop never beyond $20 (`InpXLossCap` 20) | +$42.6k, +$62.6k (base avg +$56.5k) | 3 runs: avg +$48.6k (base +$46.3k), drawdown $15.4k vs $23.5k | −$4.1k to −$4.6k (base −$5.6k to −$9.3k) |
-| Friday close 20:00 server = 9 PM Munich in winter (`InpXFriHour` 20) | +$50.3k, +$48.4k | 2 runs: +$59.0k, +$59.8k | about −$6.0k (base up to −$9.3k: weekend gaps) |
-| 2 positions instead of 3 | | the same as 3 in 2026 (a third never opened); tester 4 years +$8k, worst day −$10.4k vs −$15.6k | |
+| Hours to the next major release | 150 | 6.7 (FOMC) | 0.5 (CPI) |
+| Move over the last 4 h, in the trade's direction | +$28.05 (P97) | **−$8.54 (P6)** | **−$7.84 (P6)** |
+| Efficiency M15, in the trade's direction | 0.52 (P98) | 0.05 (P42) | −0.19 (P11) |
+| $2 in the trade's direction within an hour, last 4 h | 94% (P94) | 81% (P69) | 73% (P58) |
+| $10 against before $2 for, last 4 h | 6% (P63) | 15% (P80) | 27% (P94) |
+| Volatility (ATR M15, relative) | 1.15 (P64) | 0.75 (P17) | 1.04 (P54) |
+| Tick volume M15, relative | 1.09 (P61) | 0.78 (P22) | 1.06 (P57) |
 
-- **Weekend gaps break through the stop.** A BUY on Friday 24 Apr reopened $18.76 below its stop: −$9,014.
-- The cap and the Friday close are **insurance**: about neutral over two years, smaller worst trades.
+- **19 November looked like a textbook winner:** a strong trend in its own direction and pullbacks that were easy to get. It simply
+  turned.
+- **Both December SELLs went in against a 4-hour rise** (bottom 6% of winners), on a release day. That is the one shared feature. But
+  over four years, "sustained 4-h move against the trade" was found before 11.9% of losses and 10.0% of winners. Two trades
+  sharing it is a coincidence the history doesn't support.
 
-## What was implemented
+## Conclusion
 
-**`Saad_C_MaxPos3` v1.41: a news filter on MT5's own economic calendar.**
-- `InpNewsMode`: 1 = no new setups or entries from `InpNewsBefore` min before to `InpNewsAfter` min after; 2 = also close open trades `InpNewsCloseMins` before.
-- `InpNewsEvents` default: FOMC decision and press conference, CPI, NFP.
-- Live it reads the calendar every hour. The tester reads `Common Files news_calendar.csv`, written by `mt5/NewsCalendarExport.mq5`.
-- **OFF by default**, because it loses money in 2023-2025.
-- Compiled with 0 errors on the PXBT rig, and tested in MT5 (the runs above).
-
-**v1.42** (same day): live, the calendar is read again every minute while no listed release is loaded (MT5's calendar may not be synced
-at attach), and each load prints the next listed release to the Experts log. Compiled 0 errors on the Blueberry rig.
-
-**Not deployed.** SSH to the AWS instance timed out on port 22 at its new IP 16.171.62.12, while RDP answered. The new password is in the
-private login files only. The live EA is unchanged (v1.39).
-
-## Recommendation (Zee decides)
-
-1. **Size by risk:** `InpRiskPct` 5-10 instead of fixed 2 lots. This is what keeps a −$5,200-type loss from being a quarter of the account.
-   - At today's $18,160, `InpRiskPct` 10 trades about 0.69 lots: a win is about +$138, a full stop about −$1,800.
-   - `InpRiskPct` 5 trades about 0.34 lots: a win is about +$68, a full stop about −$880.
-   - At 2 lots, 9 and 10 Dec together cost $10,412, about 57% of the current balance.
-2. Optional insurance, about neutral on profit:
-   - the Friday close (`InpXFriHour` 20: Friday 9 PM Munich in winter, 10 PM in summer)
-   - the 8-hour FOMC / CPI / NFP rule (`InpNewsMode` 1, `InpNewsBefore` 480, `InpNewsAfter` 60). It would have blocked both December
-     losses, but it cost $5.0k in MT5 2025 (both runs), and $9.8k / $20.4k / $14.8k in the tester's 2023 / 2024 / 2025.
-   - the 1-hour version (`InpNewsBefore` 60, `InpNewsAfter` 30) blocks only 10 Dec, and cost $2-5k a year in the tester, every year.
-   - the $20 cap: about neutral in MT5, but $5k-$27k a year worse in the tester, with more (smaller) big losses.
-3. Do **not** add a clock exit (either part) or a session blackout: refuted in MT5 and/or in the tester.
-
-Scripts: `monitor/saad_view/news_study/`. MT5 reports are in the rig, and copies are in the session scratchpad.
+1. **Release days are not more dangerous for this strategy.** The four major types together lose exactly as often as ordinary days,
+   and the hours before them are calmer.
+2. **FOMC and PCE days are the only lead** (about 5.5% against 3.4%, 5-6 losses each). Too few to act on; it gets more data every
+   month.
+3. **The 67 losses can't be told apart from the winners at entry** with price, volatility, trend, volume, spread, retracement or
+   calendar measures. Filters built from them lose money in the following year.
+4. **The losses behave like the cost of the strategy, not a detectable regime.** With a $2 target against a $26 stop, the strategy
+   wins about 94% in MT5 against a 92.9% break-even, so the loss cannot be filtered away cheaply. **Position size is what decides
+   whether the account survives**, and the reviewer is right that even 5% risk a trade is aggressive.
+5. **Not tested here:** order flow and depth (not in our data), and the trade's own path after entry. The exit studies of 15 Dec
+   (time and bounce exits) covered the path; they also failed.
