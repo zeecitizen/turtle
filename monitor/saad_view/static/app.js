@@ -1051,7 +1051,7 @@ async function runSim1() {
   await pickMt5();
   $('#simMs').textContent = `· Turtle TV Tester ${r.ms} ms`;
   renderAcct();
-  $('#infoTT').textContent = `${SRC.ds === 'tv' ? "TradingView's candles" : 'Blueberry MT5 candles'} · ${{ ea: 'v1.27 rules', chart: "the chart's rules", chart_blind: "TradingView's way" }[SRC.mode]} · ` +
+  $('#infoTT').textContent = `${loadedSaveLabel()} · ${SRC.ds === 'tv' ? "TradingView's candles" : 'Blueberry MT5 candles'} · ` +
     `${r.year.n} trades · WR ${r.year.wr}% · ${money(r.year.net)} · PF ${r.year.pf} · ${r.ms} ms`;
   labBanner();
   if (typeof lfBanner === 'function') lfBanner();
@@ -1491,7 +1491,16 @@ function labBanner() {                                          // the main test
 let PRIM = null;                                             // the primary save's name, from the server's settings/primary.txt (any browser)
 function primName() { return PRIM; }
 async function setPrim(name) { PRIM = name; await api('/api/primary', { name }); }
+let LOADED_SAVE = null;                                           // Zee 2026-12-18: the tester line names the saved setting that is loaded
+function loadedSaveLabel() {
+  const s = LOADED_SAVE && SAVEDS.find((x) => x.name === LOADED_SAVE);
+  if (!s) return Object.keys(diffDfl(CUR)).length ? 'unsaved settings' : 'v1.27 defaults';
+  const want = { ...DFL, ...s.inputs, ...(s.lab && Object.keys(s.lab).length ? labToX(s.lab) : {}) }, keys = new Set([...Object.keys(want), ...Object.keys(CUR)]);
+  const edited = [...keys].some((k) => k !== 'InpLots' && !same(CUR[k] ?? DFL[k], want[k] ?? DFL[k]));
+  return s.name + (edited ? ' (edited, not saved)' : '');
+}
 async function applySave(s) {
+  LOADED_SAVE = s.name;
   CUR = { ...DFL, ...s.inputs };
   if (ACCT.lots) CUR.InpLots = ACCT.lots;                          // Zee's saved lot size (Save & apply) wins over the save's
   if (s.lab && Object.keys(s.lab).length) { if (typeof labOpen === 'function') await labOpen(); CUR = { ...CUR, ...labToX(s.lab) }; }   // an older save's lab exit: EA v1.30 settings now
@@ -1631,7 +1640,8 @@ async function downloadCandidateEA(id) {
 
 $('#btnSave').onclick = async () => {
   const r = await api('/api/save', { inputs: CUR, ds: SRC.ds, mode: SRC.mode, result: TT ? TT.year : null });
-  await loadSaved(); toast(`Saved as <b>${esc(r.name)}</b> (bottom of the page).`);
+  LOADED_SAVE = r.name; await loadSaved(); toast(`Saved as <b>${esc(r.name)}</b> (bottom of the page).`);
+  { const el = $('#infoTT'), t = el ? el.textContent : ''; if (t.includes(' · ')) el.textContent = loadedSaveLabel() + t.slice(t.indexOf(' · ')); }
 };
 document.addEventListener('click', async (e) => {
   const d = e.target.dataset || {};
@@ -1943,7 +1953,7 @@ document.addEventListener('click', async (e) => {
   if (pn) {
     const s = SAVEDS.find((x) => x.name === pn);
     if (s) {
-      CUR = { ...DFL, ...s.inputs };
+      LOADED_SAVE = pn; CUR = { ...DFL, ...s.inputs };
       if (s.lab && Object.keys(s.lab).length) CUR = { ...CUR, ...labToX(s.lab) };
       markForm(); setTimeout(() => toast(`⭐ Started from your primary settings <b>${esc(pn)}</b>.`), 500);
     }
