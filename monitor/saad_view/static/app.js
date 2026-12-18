@@ -450,7 +450,7 @@ function periodLines(D) {
     const first = new Date(D.TR[0].tIn * 1000).toISOString().slice(0, 10);
     const usd = (v) => '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     big = `<div class="bigLine">For each $1 we invest, we bring back <span class="${per1 >= 1 ? 'pos' : 'neg'}">${usd(per1)}</span></div>` +
-      `<div class="k">$${bal.toLocaleString('en-US')} at ${lots} lots from ${first}, never topped up: ${all.dead ? `💀 blown on ${new Date(all.dead.t * 1000).toISOString().slice(0, 10)}` : `ends at ${usd(all.b)}`}</div>` +
+      `<div class="k">$${bal.toLocaleString('en-US')} at ${lots} lots from ${first}, never topped up: ${all.dead ? `💀 blown on ${new Date(all.dead.t * 1000).toISOString().slice(0, 10)}` : `ends at ${usd(all.b)}`}${all.stuck ? ` <span class="neg">· stuck: too small for the margin of ${lots} lots, so ${all.refused} later trades were refused</span>` : ''}</div>` +
       `<div class="bigLine">For each $${bal.toLocaleString('en-US')} we invest, we bring back on average <span class="${avg >= bal ? 'pos' : 'neg'}">${usd(avg)}</span> a month</div>` +
       `<div class="k">each of the ${months.length} whole months since ${first.slice(0, 7)} started on a fresh $${bal.toLocaleString('en-US')} account: ${up} ended up, ${months.length - up - blown} ended down, ` +
       `<b>${blown} were blown</b> ($0 back)</div>`;
