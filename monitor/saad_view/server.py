@@ -1123,7 +1123,7 @@ def bars_json(ds="year"):
 def full_inputs(sets):
     dfl = axi_rig.ea_defaults(EA)
     out = {i["name"]: str(sets.get(i["name"], dfl.get(i["name"], i["default"]))) for i in ea_inputs()["inputs"]}
-    out.update({k: str(v) for k, v in sets.items() if str(k).startswith("TvBox_")})   # rbox.py range boxes: Turtle TV tester inputs (not in the EA yet)
+    out.update({k: str(v) for k, v in sets.items() if str(k).startswith("TvBox_")})   # rbox.py range boxes: the EA's TvBox_* inputs (all ten since v1.43)
     return out
 
 

@@ -34,12 +34,16 @@
 //| 1 gold pip = 10 points ($0.10). Hours are broker server hours.   |
 //+------------------------------------------------------------------+
 #property copyright "turtle"
-#property version   "1.40"
+#property version   "1.43"
 #property strict
 
 #include <Trade/Trade.mqh>
 #resource "\\Indicators\\SaadEMAs.ex5"   // v1.22: EMA 9 (blue) + EMA 50 (red) drawn thick, embedded: no separate install
 #include "MlxFeatures.mqh"                // v1.39: the ML gate's per-bar features (monitor/saad_view/mlx/FEATURE_SPEC.md) - keep the .mqh beside the EA
+// v1.43 (2026-12-20, Zee: "yes Add the five missing families to the MT5 EA.."): the five range-box families Turtle TV's tester had
+//        alone - TvBox_prem_* (premium / discount of the last 50 candles), TvBox_expn_* (last 10 candles' range / the 10 before),
+//        TvBox_h1_* (developing H1 candle), TvBox_fvg_* (newest fair value gap of the last 20 candles), TvBox_disp_* ((fast EMA - slow EMA) / ATR).
+//        Same definitions as monitor/saad_view/rbox.py; all ticked by default = trading unchanged. (v1.41 / v1.42 = Saad_C_MaxPos3's news filter.)
 // v1.40 (2026-11-03, Zee: "pull the logs of history of trades taken on this EA on MT5 and bring the history including any skipped setups (and
 //        write if they would've been beneficial)"): InpSkipLog (off) follows every skipped entry as a virtual trade with the same entry, stop and TP
 //        until TP / stop / 72 h and writes Common\Files\Saad15_skips_<symbol>_<magic>.csv; Turtle TV's Deploy tab reads it ("Fetch History").
@@ -313,6 +317,16 @@ input string TvBox_asia_B   = "11111111";     // TvBox_asia_B — v1.38: BUY, As
 input string TvBox_asia_S   = "11111111";     // TvBox_asia_S — v1.38: SELL, same boxes
 input string TvBox_ib_B     = "111111111";     // TvBox_ib_B — v1.38: BUY, Initial Balance (London 10:00 / NY 15:00 server, first hour): far below, just below, 0-25%, 25-50%, 50-75%, 75-100%, just above, far above, no IB yet
 input string TvBox_ib_S     = "111111111";     // TvBox_ib_S — v1.38: SELL, same boxes
+input string TvBox_prem_B   = "1111";     // TvBox_prem_B — v1.43: BUY, premium / discount of the last 50 M15 candles' range: discount 0-25%, 25-50%, premium 50-75%, 75-100%
+input string TvBox_prem_S   = "1111";     // TvBox_prem_S — v1.43: SELL, same boxes
+input string TvBox_expn_B   = "1111111";     // TvBox_expn_B — v1.43: BUY, last 10 candles' range / the 10 before: < 0.5, 0.5-0.75, 0.75-1, 1-1.5, 1.5-2, 2-3, > 3
+input string TvBox_expn_S   = "1111111";     // TvBox_expn_S — v1.43: SELL, same boxes
+input string TvBox_h1_B     = "111111";     // TvBox_h1_B — v1.43: BUY, developing H1 candle: below its low, bottom third, middle third, top third, above its high, no H1 range yet
+input string TvBox_h1_S     = "111111";     // TvBox_h1_S — v1.43: SELL, same boxes
+input string TvBox_fvg_B    = "111111";     // TvBox_fvg_B — v1.43: BUY, newest fair value gap of the last 20 candles: far below, just below, inside, just above, far above, no gap
+input string TvBox_fvg_S    = "111111";     // TvBox_fvg_S — v1.43: SELL, same boxes
+input string TvBox_disp_B   = "11111";     // TvBox_disp_B — v1.43: BUY, (fast EMA - slow EMA) / ATR: < -2, -2..-0.5, entwined +-0.5, 0.5..2, > 2
+input string TvBox_disp_S   = "11111";     // TvBox_disp_S — v1.43: SELL, same boxes
 input group "ML gate (v1.39, 2026-11-01) - the triple-barrier stacked model of monitor/saad_view/mlx; model folder under MQL5/Files (Common Files as the fallback)"
 input bool   InpMlFilter    = false;  // InpMlFilter — v1.39: ONNX gate: a BUY needs P(upper barrier) > InpMlThresh, a SELL P(lower barrier) > InpMlThresh
 input double InpMlThresh    = 0.75;   // InpMlThresh — v1.39: the probability an entry must clear
@@ -369,6 +383,11 @@ double RbEdgesVa[]   = {-1, -0.5, -0.1, 0.1, 0.5, 1};
 double RbEdgesVwap[] = {-3, -2, -1, 0, 1, 2, 3};
 double RbEdgesAsia[] = {-0.5, 0, 0.25, 0.75, 1, 1.5};
 double RbEdgesIb[]   = {-1, 0, 0.25, 0.5, 0.75, 1, 2};
+double RbEdgesPrem[] = {0.25, 0.5, 0.75};                    // v1.43
+double RbEdgesExpn[] = {0.5, 0.75, 1, 1.5, 2, 3};
+double RbEdgesH1[]   = {0, 1.0 / 3.0, 2.0 / 3.0, 1};
+double RbEdgesFvg[]  = {-1, 0, 1, 2};
+double RbEdgesDisp[] = {-2, -0.5, 0.5, 2};
 int    g_rbEma = INVALID_HANDLE, g_rbAtr = INVALID_HANDLE;
 int    g_skipRb = 0;
 
@@ -479,7 +498,61 @@ void RbVa(double &c, double &s)
    if (half > 0) { c = L + (poc + 0.5) * 0.1; s = half; }
 }
 
-// true = an unticked box of one of the four families holds this entry
+// v1.43: premium / discount = where the entry sits in the last 50 closed candles' range
+void RbPrem(double &c, double &s)
+{
+   c = 0; s = 0; double hi = -1e18, lo = 1e18;
+   for (int q = 1; q <= 50; q++) { if (iTime(_Symbol, PERIOD_M15, q) == 0) return; hi = MathMax(hi, iHigh(_Symbol, PERIOD_M15, q)); lo = MathMin(lo, iLow(_Symbol, PERIOD_M15, q)); }
+   if (hi > lo) { c = lo; s = hi - lo; }
+}
+
+// v1.43: expansion = the last 10 candles' range / the 10 before (rbox.py stores the ratio as -ratio x 1e9 over 1e9: the entry price adds e / 1e9)
+void RbExpn(double &c, double &s)
+{
+   c = 0; s = 0; double hi = -1e18, lo = 1e18, hi2 = -1e18, lo2 = 1e18;
+   for (int q = 1; q <= 20; q++) {
+      if (iTime(_Symbol, PERIOD_M15, q) == 0) return;
+      double h = iHigh(_Symbol, PERIOD_M15, q), l = iLow(_Symbol, PERIOD_M15, q);
+      if (q <= 10) { hi = MathMax(hi, h); lo = MathMin(lo, l); } else { hi2 = MathMax(hi2, h); lo2 = MathMin(lo2, l); }
+   }
+   if (hi2 > lo2) { c = -(hi - lo) / (hi2 - lo2) * 1e9; s = 1e9; }
+}
+
+// v1.43: the developing H1 candle = the closed M15 candles of the hour the last closed candle ends in (at the top of the hour: the hour that just closed)
+void RbH1(double &c, double &s)
+{
+   c = 0; s = 0;
+   datetime tj = iTime(_Symbol, PERIOD_M15, 1); if (tj == 0) return;
+   datetime hs = (tj + 900) - (tj + 900) % 3600; if (hs > tj) hs -= 3600;
+   double hi = -1e18, lo = 1e18;
+   for (int q = 1; q < 10; q++) {
+      datetime t = iTime(_Symbol, PERIOD_M15, q); if (t < hs || t == 0) break;
+      hi = MathMax(hi, iHigh(_Symbol, PERIOD_M15, q)); lo = MathMin(lo, iLow(_Symbol, PERIOD_M15, q));
+   }
+   if (hi > lo) { c = lo; s = hi - lo; }
+}
+
+// v1.43: the newest fair value gap among the last 18 closed candles (a gap = candle q's low above candle q-2's high, or its high below q-2's low)
+void RbFvg(double &c, double &s)
+{
+   c = 0; s = 0;
+   for (int q = 1; q <= 18; q++) {
+      if (iTime(_Symbol, PERIOD_M15, q + 2) == 0) return;
+      double lq = iLow(_Symbol, PERIOD_M15, q), hq = iHigh(_Symbol, PERIOD_M15, q), h2 = iHigh(_Symbol, PERIOD_M15, q + 2), l2 = iLow(_Symbol, PERIOD_M15, q + 2);
+      if (lq > h2) { c = h2; s = lq - h2; return; }
+      if (hq < l2) { c = hq; s = l2 - hq; return; }
+   }
+}
+
+// v1.43: EMA dispersion = (fast EMA - slow EMA) / ATR(14) on the last closed candle (the EA's own lines; ratio stored as for expansion)
+void RbDisp(double &c, double &s)
+{
+   c = 0; s = 0;
+   double ef = Buf(hFast, 1), es = Buf(hSlow, 1), at = Buf(hAtr, 1);
+   if (at > 0) { c = -(ef - es) / at * 1e9; s = 1e9; }
+}
+
+// true = an unticked box of one of the ten families holds this entry
 bool RbSkip(int side, double en, string &why)
 {
    string mk = side > 0 ? TvBox_kelt_B : TvBox_kelt_S, mv = side > 0 ? TvBox_va_B : TvBox_va_S;
@@ -491,6 +564,13 @@ bool RbSkip(int side, double en, string &why)
    string mi = side > 0 ? TvBox_ib_B : TvBox_ib_S;
    if (RbOn(mi)) { RbIb(c, s);   b = RbBox(RbEdgesIb, c, s, en);   if (RbMasked(mi, b)) { why = StringFormat("Initial-Balance box %d unticked", b); return true; } }
    if (RbOn(ma)) { RbAsia(c, s); b = RbBox(RbEdgesAsia, c, s, en); if (RbMasked(ma, b)) { why = StringFormat("Asian-range box %d unticked", b); return true; } }
+   string mp = side > 0 ? TvBox_prem_B : TvBox_prem_S, me = side > 0 ? TvBox_expn_B : TvBox_expn_S, mh = side > 0 ? TvBox_h1_B : TvBox_h1_S;
+   string mf = side > 0 ? TvBox_fvg_B : TvBox_fvg_S, md = side > 0 ? TvBox_disp_B : TvBox_disp_S;
+   if (RbOn(mp)) { RbPrem(c, s); b = RbBox(RbEdgesPrem, c, s, en); if (RbMasked(mp, b)) { why = StringFormat("premium/discount box %d unticked", b); return true; } }
+   if (RbOn(me)) { RbExpn(c, s); b = RbBox(RbEdgesExpn, c, s, en); if (RbMasked(me, b)) { why = StringFormat("expansion box %d unticked", b); return true; } }
+   if (RbOn(mh)) { RbH1(c, s);   b = RbBox(RbEdgesH1, c, s, en);   if (RbMasked(mh, b)) { why = StringFormat("H1-candle box %d unticked", b); return true; } }
+   if (RbOn(mf)) { RbFvg(c, s);  b = RbBox(RbEdgesFvg, c, s, en);  if (RbMasked(mf, b)) { why = StringFormat("fair-value-gap box %d unticked", b); return true; } }
+   if (RbOn(md)) { RbDisp(c, s); b = RbBox(RbEdgesDisp, c, s, en); if (RbMasked(md, b)) { why = StringFormat("EMA-dispersion box %d unticked", b); return true; } }
    return false;
 }
 

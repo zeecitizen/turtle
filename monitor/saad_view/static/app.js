@@ -711,7 +711,7 @@ function pRbox(D) {
   if (R.error) return `<p class="note bad">Range-box families: ${esc(R.error)}</p>`;
   const lab = new Map(R.rows.map((r) => [r[0] + '|' + r[1], r.slice(2)]));
   let h = `<h3 style="margin-top:18px">MORE RANGE BOXES · where the entry sat in six other ranges</h3><p class="note">Tick / untick a box: entries in unticked boxes are skipped and the Overview, List of trades and every page re-run with it.
-    Unticked boxes show grey with their numbers from the last run where that family was all ticked. Turtle TV tester only for now (the EA does not have these yet) - hypothesis until MT5 checks it.</p>`;
+    Unticked boxes show grey with their numbers from the last run where that family was all ticked. The EA has these too since v1.43 (TvBox_* inputs), so Check in MT5 runs them - hypothesis until MT5 checks it.</p>`;
   R.spec.forEach((fam, f) => {
     h += `<h4>${esc(fam.title)}</h4><div class="row">`;
     for (const [sd, side] of [['B', 1], ['S', -1]]) {

@@ -16,6 +16,35 @@ hostile one, or it doesn't ship.
 
 ---
 
+## Saad_strategy_15min v1.43 (2026-12-20) — the five range-box families that only Turtle TV's tester had
+
+Zee loaded the Turtle TV save `2026-12-20 01-50-51` (tester: 715 trades, WR 36.1%, +$924k, PF 3.07) and asked for an MT5 test. MT5 (view EA v1.40)
+returned 351 trades for Jan 1 - Oct 17 2026 where the tester had 218. He guessed why: *"maybe the difference in trade counts is due to all the
+checkboxes on the page called : Range boxes ... maybe these are not present in MT5 while testing in MT5?"* He was right. Five of the page's ten
+range-box families (premium / discount, expansion, developing H1 candle, fair value gap, EMA dispersion) existed only in `rbox.py`; the MT5 test
+dropped their `TvBox_*` inputs without a word. The tester with those five families all ticked gave 352 trades, about 34%: the MT5 run's own figures.
+Zee: *"yes Add the five missing families to the MT5 EA.."*
+
+**The change:** ten new inputs `TvBox_prem_B/S` (4 boxes), `TvBox_expn_B/S` (7), `TvBox_h1_B/S` (6), `TvBox_fvg_B/S` (6), `TvBox_disp_B/S` (5).
+Their definitions, `RbPrem` / `RbExpn` / `RbH1` / `RbFvg` / `RbDisp`, are line for line those of `monitor/saad_view/rbox.py`, judged on the last
+closed M15 candle like the v1.38 families. All boxes are ticked by default, so trading is identical to v1.40. The view EA was rebuilt with
+`make_view_ea.py`. Version 1.43 because v1.41 and v1.42 are Saad_C_MaxPos3's news filter, which this file does not have.
+
+**Receipts** (rig `C:\mt5_rig_bb`, XAUUSD_BB M15, Jan 1 - Oct 17 2026, $100,000, 2 lots):
+- **Compiled:** 0 errors, 0 warnings (EA and view EA).
+- **Tester:** 218 trades, 85 won (39.0%), +$702,093, PF 4.79.
+- **MT5 v1.43, no delay:** 217 trades, +$674,061, PF 4.40, largest win +$137,789, largest loss -$9,004, 331 entries skipped by unticked boxes.
+- **MT5 v1.43, random delay:** 219 trades, about 83 won (about 38%), +$589,601, PF 3.69, drawdown $75,404 (17%), largest loss -$9,156,
+  9 losses in a row.
+- **MT5 v1.40 (the boxes ignored), random delay:** 351 trades, about 34%, +$626,264, PF 2.84.
+
+MT5's drawdown ($75k) is much larger than the tester's ($28k) because the profit rests on a few very long rides. The 30 Jan sell alone made
++$137k. In 2023 and 2024 the tester has this save at PF 1.04 and 1.18; MT5 could not check those years on this laptop (no 2023-25 Blueberry ticks).
+
+Not attached to any account. Saad_C_MaxPos3 (the AWS EA) does not have the five families.
+
+---
+
 ## Saad_strategy_15min v1.40 (2026-11-03) — the skip log: every skipped entry followed as a virtual trade (off by default)
 
 Zee (2026-11-03): *"pull the logs of history of trades taken on this EA on MT5 and bring the history including any skipped setups (and write if they

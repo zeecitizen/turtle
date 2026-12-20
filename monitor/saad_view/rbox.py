@@ -5,7 +5,7 @@ Six families, each judged at the ENTRY against the last closed M15 candle:
   expn  range of the last 10 candles / the 10 before    va    volume value area (70%) of the last 40 candles around its POC
 Each box = how many of the family's edges the entry is at or above: u = (entry - c) / s, per candle (c, s) in FB[j, f]. s = 0 -> "no data" box.
 Volume = ticks per minute (real ticks on the 4-year m15 data; other datasets weigh every minute the same).
-Turtle TV tester only: the EA does not have these yet (TvBox* inputs). Tester = hypothesis; MT5 decides."""
+The EA has all ten as TvBox_* inputs: kelt / va / vwap / asia / ib since v1.38, prem / expn / h1 / fvg / disp since v1.43 (2026-12-20). Tester = hypothesis; MT5 decides."""
 import numpy as np
 from numba import njit
 
