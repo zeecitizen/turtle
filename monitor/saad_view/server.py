@@ -1410,6 +1410,20 @@ def sim_result(sets, want_ema=True, want_setups=True, ds="year", mode="ea", lab=
 
 OPT = {"o": None}
 RISK_OPT = {"o": None}
+BOXO = {"o": None}                                    # boxopt.py: "Choose the best range boxes for me automatically" (Range boxes page)
+
+
+def boxopt_start(body):
+    import boxopt
+    if (OPT["o"] and OPT["o"].running) or (RISK_OPT["o"] and RISK_OPT["o"].running):
+        return {"error": "Another optimizer is running (Optimizer or Risk Manager tab). Stop it or wait for it to finish."}
+    if BOXO["o"] and BOXO["o"].running:
+        return {"error": "The range-box chooser is already running."}
+    ds = body.get("ds") if body.get("ds") in ("year", "m15", "year1", "m1x", "m5x") else "m15"
+    o = boxopt.BoxOpt(full_inputs(body.get("inputs") or {}), ds=ds)
+    BOXO["o"] = o
+    threading.Thread(target=o.run, daemon=True).start()
+    return {"ok": True}
 
 # ---------- Ask Claude (Zee 2026-10-20: "is there a way i can connect claude to this web page so it can read in realtime all charts and analyse etc
 # or suggest improvements in the strategy") - the chart picture + the data behind it go to Claude from here; the API key never reaches the page
@@ -2434,6 +2448,8 @@ class H(BaseHTTPRequestHandler):
                 except Exception:                                # noqa: BLE001
                     pass
             return self.send(200, rows)
+        if u.path == "/api/boxopt":
+            return self.send(200, _jsonable(BOXO["o"].state()) if BOXO["o"] else {})
         if u.path == "/api/opt":
             state = OPT["o"].state() if OPT["o"] else {}
             state["objectives"] = list(optimizer.OBJECTIVES)
@@ -2787,6 +2803,13 @@ class H(BaseHTTPRequestHandler):
             if u.path == "/api/risk_scan":
                 result = risk_start(body)
                 return self.send(409 if result.get("error") else 200, result)
+            if u.path == "/api/boxopt":
+                result = boxopt_start(body)
+                return self.send(409 if result.get("error") else 200, result)
+            if u.path == "/api/boxopt_stop":
+                if BOXO["o"]:
+                    BOXO["o"].stop()
+                return self.send(200, {"ok": True})
             if u.path == "/api/risk_stop":
                 if RISK_OPT["o"]:
                     RISK_OPT["o"].stop()

@@ -579,7 +579,7 @@ async function lcfMeasure() {                                     // one tester 
   lcfPoll(key);
 }
 function lcfAutoKick() {                                          // Zee: the table populates by itself on the Range boxes page and after every tick/untick (debounced; one measurement at a time)
-  if (!LCFS.auto) return;
+  if (!LCFS.auto || (BOXO.st && BOXO.st.running)) return;
   clearTimeout(LCFS.timer);
   LCFS.timer = setTimeout(async () => {
     if (TAB.tt !== 'range' || !LCFS.auto) return;
@@ -656,6 +656,61 @@ document.addEventListener('change', (e) => {
   }
   settingsTouched = true; markForm(); scheduleSim(0);
 });
+// Zee 2026-12-20: "Choose the best possible Rangeboxes for me automatically" - boxopt.py ticks / unticks the price bands, hours and the ten
+// range-box families on the tester: chosen on the first part of the data, the rest shown as the honest check (see boxopt.py for the guards).
+const BOXO = { st: null, polling: false, undo: null };
+const bxStat = (s) => s ? `${s.n} trades · ${s.wr}% · <span class="${cls(s.net)}">${money(s.net)}</span> · PF ${s.pf ?? '–'} · DD ${money(s.dd)} · worst ${money(s.worst)}` : '–';
+async function boxoPoll() {
+  if (BOXO.polling) return; BOXO.polling = true;
+  try { for (;;) { try { BOXO.st = await api('/api/boxopt'); } catch (e) { break; } if (TAB.tt === 'range') renderPanel('tt'); if (!BOXO.st || !BOXO.st.running) break; await new Promise((r) => setTimeout(r, 2000)); } }
+  finally { BOXO.polling = false; }
+}
+function pBoxOpt(D) {
+  if (D.kind !== 'tt') return '';
+  if (BOXO.st === null && !BOXO.polling) boxoPoll();
+  const st = BOXO.st || {}, R = st.result, L = st.labels || ['2023 – 2024', '2025 – 2026'];
+  let h = `<div class="card" style="border:1px solid #2f6f4f;padding:10px 14px;margin:6px 0 14px"><h3 style="margin:0 0 6px">✨ Choose the best range boxes for me automatically</h3>` +
+    `<p>${st.running ? `<button class="go" id="boxoStop">⏹ Stop</button> <span class="k">⏳ ${esc(st.phase || '')} · ${st.evals} tester runs · ${Math.round(st.seconds)} s · ${st.steps && st.steps.length ? 'last change: ' + esc(st.steps[st.steps.length - 1].name) + ' → ' + st.steps[st.steps.length - 1].to : ''}</span>`
+      : `<button class="go" id="boxoGo">✨ Choose the best range boxes for me</button> <span class="k">ticks / unticks the price bands, session hours and all ten range-box families for the setting on the chart (a few minutes)</span>`}</p>` +
+    `<p class="note">How it guards against fitting the past: boxes are chosen on <b>${esc(L[0])}</b> only and <b>${esc(L[1])}</b> is never looked at while choosing - it is the honest check below. ` +
+    `A box needs ${R ? R.min_box : 15}+ trades to be judged; every try is a full tester run; giant trades are capped in the score so one +$100k winner cannot decide; a change must not hurt either half of ${esc(L[0])}; at least 60% of the trades stay. Tester = hypothesis; MT5 promotes.</p>`;
+  if (st.error) h += `<p class="note bad">⚠ ${esc(st.error)}</p>`;
+  if (R) {
+    const up = (a, b) => (b.net - a.net >= 0 ? 'pos' : 'neg'), A = R.after, C = R.before_chart;
+    const T = R.score_test || {}, testBetter = T.after >= T.allon, chartFit = C.train.pf != null && C.test.pf != null && C.test.pf > 2 * Math.max(C.train.pf, 0.5);
+    h += `<table class="t"><tr><th></th><th>${esc(L[0])} (chosen on)</th><th>${esc(L[1])} (never seen)</th><th>Whole data</th></tr>` +
+      `<tr><td>Boxes on the chart now</td><td>${bxStat(C.train)}</td><td>${bxStat(C.test)}</td><td>${bxStat(C.all)}</td></tr>` +
+      `<tr><td>Every box ticked</td><td>${bxStat(R.before_allon.train)}</td><td>${bxStat(R.before_allon.test)}</td><td>${bxStat(R.before_allon.all)}</td></tr>` +
+      `<tr class="tot"><td><b>Chosen boxes</b></td><td class="${up(C.train, A.train)}">${bxStat(A.train)}</td><td class="${up(C.test, A.test)}">${bxStat(A.test)}</td><td>${bxStat(A.all)}</td></tr></table>` +
+      `<p class="${testBetter ? 'note' : 'note bad'}"><b>${testBetter ? '✓ On ' + esc(L[1]) + ', which they never saw, the chosen boxes beat every-box-ticked (capped net − 2 × drawdown: ' + money(T.after) + ' vs ' + money(T.allon) + ').' : '✗ On ' + esc(L[1]) + ', which they never saw, the chosen boxes did WORSE than every box ticked (capped net − 2 × drawdown: ' + money(T.after) + ' vs ' + money(T.allon) + '): the choice is fitting ' + esc(L[0]) + ', not finding an edge. Do not apply it.'}</b>` +
+      ` Every-box-ticked is the fair yardstick: neither it nor the chosen boxes looked at ${esc(L[1])}.` +
+      (chartFit ? ` <span class="neg">The boxes on the chart make far more in ${esc(L[1])} (PF ${C.test.pf}) than in ${esc(L[0])} (PF ${C.train.pf}): they were probably picked while looking at ${esc(L[1])}, so their ${esc(L[1])} figures are not evidence.</span>` : '') +
+      ` Started from ${esc(R.start_used)}; ${R.steps.length} change(s); ${R.eligible} boxes had enough trades to judge.${R.stopped ? ' (stopped early)' : ''}</p>` +
+      `<p class="note">Hours and the Asia / Initial Balance / VWAP / H1 boxes are judged on the data's broker clock (Blueberry, UTC+2 in winter); on a UTC broker such as PrimeXBT they fall on other hours.</p>`;
+    if (R.unticked.length) h += table(['Unticked box', `Its trades in ${L[0]}`, `Its trades in ${L[1]}`], R.unticked.map((b) => `<tr><td style="text-align:left">${esc(b.name)}</td><td>${bxStat(b.train)}</td><td>${bxStat(b.test)}</td></tr>`));
+    h += `<p><button class="go" id="boxoApply">Apply these boxes to the chart</button> ${BOXO.undo ? '<button id="boxoUndo">Undo (restore the previous boxes)</button>' : ''} <span class="k">Apply writes the boxes into the setting on the chart and re-runs the tester; save it yourself if you want to keep it.</span></p>`;
+  }
+  return h + '</div>';
+}
+document.addEventListener('click', async (e) => {
+  const id = e.target && e.target.id;
+  if (id === 'boxoGo') {
+    const r = await api('/api/boxopt', { inputs: CUR, ds: SRC.ds });
+    if (r.error) { toast('⚠ ' + esc(r.error)); return; }
+    LCFS.auto = false; BOXO.st = { running: true, phase: 'starting', evals: 0, seconds: 0 }; renderPanel('tt'); boxoPoll();
+    toast('The range-box chooser is running; the loser-cutting table pauses its auto-measuring meanwhile.');
+  }
+  if (id === 'boxoStop') { await api('/api/boxopt_stop', {}); toast('Stopping after the current pass…'); }
+  if (id === 'boxoApply' && BOXO.st && BOXO.st.result) {
+    const m = BOXO.st.result.masks; BOXO.undo = Object.fromEntries(Object.keys(m).map((k) => [k, CUR[k]]));
+    Object.assign(CUR, m); settingsTouched = true; markForm(); scheduleSim(0); renderPanel('tt');
+    toast('The chosen boxes are on the chart; the Overview re-runs with them.');
+  }
+  if (id === 'boxoUndo' && BOXO.undo) {
+    Object.entries(BOXO.undo).forEach(([k, v]) => { if (v === undefined) delete CUR[k]; else CUR[k] = v; });
+    BOXO.undo = null; settingsTouched = true; markForm(); scheduleSim(0); renderPanel('tt'); toast('The previous boxes are back.');
+  }
+});
 function pRange(D) {
   const inp = D.kind === 'mt' ? D.run.inputs : CUR;
   const one = (side, bands, off) => {
@@ -672,7 +727,7 @@ function pRange(D) {
       table(['Box', 'Ticked', 'Trades', 'Win rate', 'Net', 'Stood aside', 'Would have made'], rows) + '</div>';
   };
   const allOn = (inp.InpBandsB + inp.InpBandsS).indexOf('0') < 0;
-  return pLoserCut(D) + (D.kind === 'tt' ? `<p><button class="go" data-bands="OFF" ${allOn ? 'disabled' : ''}>Turn ranges off</button> <span class="k">${allOn ? 'Ranges are off: every box trades.' : 'Ticks every box on both sides = no range filter.'}</span></p>` : '') +
+  return pBoxOpt(D) + pLoserCut(D) + (D.kind === 'tt' ? `<p><button class="go" data-bands="OFF" ${allOn ? 'disabled' : ''}>Turn ranges off</button> <span class="k">${allOn ? 'Ranges are off: every box trades.' : 'Ticks every box on both sides = no range filter.'}</span></p>` : '') +
     `<p class="note">Unticked boxes are grey: there the EA ${(D.kind === 'tt' ? CUR : inp).InpBandOff === '0' ? 'skips the trade' : 'stood aside'}. "Would have made" = the stand-aside trades' result (same stop and exit, no swap).</p>` +
     `<div class="row">${one('BUY', inp.InpBandsB, 0)}${one('SELL', inp.InpBandsS, 21)}</div>` + pHours(D, inp) + pRbox(D);
 }
