@@ -16,8 +16,8 @@ Raw ticks (exit fills, range-box volume weights) are the 4-year files: older min
 Writes simdata/m15y.npz, m15y_realspread.npy, m15y_hford.npy, m15y_tick_{bid4,ask4,time4,sec}.bin, m15y_tick_points.json. m15 is not touched.
     py monitor/saad_view/build_m15_10y.py
 Tester = a hypothesis; MT5 promotes (MT5 needs a custom symbol with these minutes for 2016-2022)."""
-import json, lzma, os, shutil, sys
-from datetime import datetime, timezone
+import json, shutil, sys
+from datetime import datetime
 from pathlib import Path
 import numpy as np
 import pandas as pd
@@ -29,36 +29,6 @@ sys.path.insert(0, str(HERE))
 import sim  # noqa: E402
 
 START = datetime(2016, 1, 1)
-
-
-def read_side(path, day_utc):
-    raw = lzma.decompress(path.read_bytes()) if path.stat().st_size else b""
-    a = np.frombuffer(raw, dtype=">u4").reshape(-1, 6) if raw else np.zeros((0, 6), dtype=">u4")
-    if not len(a):
-        return None
-    vol = np.frombuffer(a[:, 5].astype(">u4").tobytes(), dtype=">f4").astype(np.float64)
-    t = day_utc + a[:, 0].astype(np.int64)
-    o, c, lo, hi = (a[:, k].astype(np.float64) / 1000.0 for k in (1, 2, 3, 4))
-    return t, o, hi, lo, c, vol
-
-
-def load_dukascopy():
-    rows = []
-    for yd in sorted(DUKA.glob("20*")):
-        for md in sorted(yd.glob("*")):
-            for fb in sorted(md.glob("*_BID.bi5")):
-                day = datetime(int(yd.name), int(md.name), int(fb.name[:2]), tzinfo=timezone.utc)
-                fa = fb.with_name(fb.name.replace("_BID", "_ASK"))
-                if not fa.exists():
-                    continue
-                d0 = int(day.timestamp())
-                b, a = read_side(fb, d0), read_side(fa, d0)
-                if b is None or a is None or len(b[0]) != len(a[0]):
-                    continue
-                keep = (b[5] > 0) | (a[5] > 0)                     # a closed market repeats the last price with zero volume
-                rows.append(np.column_stack([b[0][keep], *(x[keep] for x in b[1:5]), *(x[keep] for x in a[1:5])]))
-    M = np.concatenate(rows)
-    return M[np.argsort(M[:, 0], kind="stable")]
 
 
 def load_histdata():
@@ -134,7 +104,7 @@ def main():
     np.save(SIMDATA / "m15y_realspread.npy", np.concatenate([sp, np.load(SIMDATA / "m15_realspread.npy")]))
     np.save(SIMDATA / "m15y_hford.npy", np.concatenate([np.full(len(ts), -1, dtype=np.int64), np.load(SIMDATA / "m15_hford.npy")]))
 
-    # per-second points: one pseudo-second per Dukascopy minute, then the 4-year files byte for byte
+    # per-second points: one pseudo-second per HistData minute, then the 4-year files byte for byte
     lowfirst = bc >= bo
     e1b, e2b = np.where(lowfirst, bl, bh), np.where(lowfirst, bh, bl)
     e1a, e2a = np.where(lowfirst, al, ah), np.where(lowfirst, ah, al)
