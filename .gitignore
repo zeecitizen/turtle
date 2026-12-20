@@ -162,3 +162,8 @@ VSISA/course/_vsa_audio/
 # day-trader skills: keep the rules, not the orders, prices, portfolio or trade logs
 trader/*
 !trader/config.json
+
+# 10-year Turtle TV dataset sources (2026-12-20): data only, never committed
+data/histdata_xauusd/
+data/dukascopy_xauusd/
+data/xauusd_blueberry_2015_2022/

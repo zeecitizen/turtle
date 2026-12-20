@@ -789,6 +789,8 @@ def _ticks(ds):
     """Real quote ticks for tick-level exit fills."""
     if ds == "year1" and not (SIMDATA / "ticks2026_t.bin").exists():
         return np.zeros(0), np.zeros(0), np.zeros(0)
+    if ds == "m15y":                                  # the 10-year set reuses the 4-year raw ticks (2016-2022 minutes have none)
+        return _ticks("m15")
     if ds == "m15":
         manifest_path = SIMDATA / "m15_tick_points.json"
         if not manifest_path.exists():
@@ -811,7 +813,7 @@ def _ticks(ds):
 
 def _pts(ds, t1):
     """The real per-second bid/ask path, with minute offsets into it."""
-    if ds not in ("year1", "m15"):
+    if ds not in ("year1", "m15", "m15y"):
         raise RuntimeError("the per-second tick points exist for year1 only")
     if ds not in _PTS:
         if ds == "year1":
@@ -831,13 +833,13 @@ def _pts(ds, t1):
                 PTf[0::4] = st; PTf[1::4] = st; PTf[2::4] = st; PTf[3::4] = st
                 _PTS[ds] = (PBf, PAf, PTf, st)
         else:
-            manifest_path = SIMDATA / "m15_tick_points.json"
+            manifest_path = SIMDATA / f"{ds}_tick_points.json"           # m15 (4 years) or m15y (10 years: build_m15_10y.py)
             if not manifest_path.exists():
-                raise RuntimeError("four-year M15 tick points are missing; run py monitor/saad_view/build_m15_tick_points.py")
+                raise RuntimeError(f"{ds} tick points are missing; run py monitor/saad_view/" + ("build_m15_10y.py" if ds == "m15y" else "build_m15_tick_points.py"))
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
             n = int(manifest["seconds"])
             point_count = 4 * n
-            paths = {k: SIMDATA / f"m15_tick_{k}.bin" for k in ("bid4", "ask4", "time4", "sec")}
+            paths = {k: SIMDATA / f"{ds}_tick_{k}.bin" for k in ("bid4", "ask4", "time4", "sec")}
             expected = {"bid4": point_count * 8, "ask4": point_count * 8, "time4": point_count * 8, "sec": n * 8}
             if not n or any(not paths[k].is_file() or paths[k].stat().st_size != size for k, size in expected.items()):
                 raise RuntimeError("four-year M15 tick points are incomplete; rerun py monitor/saad_view/build_m15_tick_points.py")
@@ -869,8 +871,8 @@ def _hford(ds, n):
     if ds not in _HF:
         f = SIMDATA / f"{ds}_hford.npy"  # year1 or m15 (2026 minutes from ticks)
         _HF[ds] = np.load(f) if f.exists() and ds == "year1" else np.full(n, -1, dtype=np.int64)
-        f15 = SIMDATA / "m15_hford.npy"
-        if ds == "m15" and f15.exists():
+        f15 = SIMDATA / f"{ds}_hford.npy"
+        if ds in ("m15", "m15y") and f15.exists():
             _HF[ds] = np.load(f15)
     return _HF[ds]
 
@@ -912,7 +914,7 @@ def simulate(inputs, ds="year", chart=False, lab=None, lego=None, skip_idle_tick
     day1 = (D["t1"] // 86400).astype(np.int64)
     big = len(D["t15"]) > 150000
     huge = len(D["t15"]) > 600000                                 # 4 years of 1-minute candles                                  # the 1-minute data: far more candles, setups and trades
-    out = np.zeros((160000 if huge else 40000 if big or ds == "m15" else 8000, 20)); setups = np.zeros((1600000 if huge else 400000 if big else 60000, 3)); stats = np.zeros(10)             # 15-19: the Exit Lab's columns (sim_full._close)
+    out = np.zeros((160000 if huge or ds == "m15y" else 40000 if big or ds == "m15" else 8000, 20)); setups = np.zeros((1600000 if huge else 400000 if big else 60000, 3)); stats = np.zeros(10)             # 15-19: the Exit Lab's columns (sim_full._close)
     for r in prune:                                               # Trade Lifecycle: exit reasons switched off (test only; the last row is the mask)
         out[-1, int(r)] = 1.0
     hr_ea = ((clock // 3600) % 24).astype(np.int64) if ds == "year1" else D["hr15"]

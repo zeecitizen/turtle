@@ -1314,7 +1314,7 @@ def hyp_start(body):
         try:
             if kind == "test":
                 cur = full_inputs(body.get("inputs") or {})
-                ds = body.get("ds") if body.get("ds") in ("year", "m15", "year1", "m1x", "m5x") else "year"
+                ds = body.get("ds") if body.get("ds") in ("year", "m15", "year1", "m1x", "m5x", "m15y") else "year"
                 job["result"] = _hyp_test(job, key, idx, cur, ds)
             else:
                 job["result"] = _hyp_feature(job, key, idx, str(body.get("which") or "the hypothesis"))
@@ -1344,7 +1344,7 @@ def _months(tr):
 def sim_result(sets, want_ema=True, want_setups=True, ds="year", mode="ea", lab=None, prune=()):
     """ds 'year' (Blueberry MT5 candles) / 'tv' (TradingView's candles); mode 'ea' (v1.27's rules, real spread + swap), 'chart' (the indicator's
     rules, $0.17 spread, no swap), 'chart_blind' (and blind inside the entry candle before Oct 12, like TradingView without 1-minute data)."""
-    ds = ds if ds in ("year", "tv", "m15", "year1", "m1x", "m5x") else "year"
+    ds = ds if ds in ("year", "tv", "m15", "year1", "m1x", "m5x", "m15y") else "year"
     inp = full_inputs(sets)
     lab = exitlab.clean(lab) if lab else None
     lab = lab if lab and [f for f in lab if f != "pess"] else None
@@ -1379,7 +1379,7 @@ def sim_result(sets, want_ema=True, want_setups=True, ds="year", mode="ea", lab=
     ev.sort(key=lambda e: e["t"])
     trn, tst = tr[tr[:, 1] < optimizer.TRAIN_END], tr[tr[:, 1] >= optimizer.TRAIN_END]
     out = {"inputs": inp, "ms": ms, "events": ev, "stats": st, "year": sim.score(tr), "train": sim.score(trn, 1), "test": sim.score(tst, 1), "ds": ds, "mode": mode}
-    if ds in ("m15", "year", "tv"):                    # rbox.py range-box families: each trade's box (range-boxes page)
+    if ds in ("m15", "m15y", "year", "tv"):            # rbox.py range-box families: each trade's box (range-boxes page)
         try:
             import rbox
             real = [x for x in tr if x[10] == 0]
@@ -1419,7 +1419,7 @@ def boxopt_start(body):
         return {"error": "Another optimizer is running (Optimizer or Risk Manager tab). Stop it or wait for it to finish."}
     if BOXO["o"] and BOXO["o"].running:
         return {"error": "The range-box chooser is already running."}
-    ds = body.get("ds") if body.get("ds") in ("year", "m15", "year1", "m1x", "m5x") else "m15"
+    ds = body.get("ds") if body.get("ds") in ("year", "m15", "year1", "m1x", "m5x", "m15y") else "m15"
     o = boxopt.BoxOpt(full_inputs(body.get("inputs") or {}), ds=ds)
     BOXO["o"] = o
     threading.Thread(target=o.run, daemon=True).start()
@@ -1488,17 +1488,17 @@ def opt_start(body):
         OPT["o"].stop()
         time.sleep(0.2)
     if objective == "ranges":                                     # grow the number of 100%-win range boxes
-        o = optimizer.RangeOpt(full_inputs(body.get("start") or {}), ds=body.get("ds") if body.get("ds") in ("year", "m15", "year1", "m1x", "m5x") else "year")
+        o = optimizer.RangeOpt(full_inputs(body.get("start") or {}), ds=body.get("ds") if body.get("ds") in ("year", "m15", "year1", "m1x", "m5x", "m15y") else "year")
         OPT["o"] = o
         threading.Thread(target=o.run, daemon=True).start()
         return {"ok": True}
     if objective in ("entries", "exits"):                        # survey: every entry / exit setting one at a time, all results listed
-        o = optimizer.Survey(full_inputs(body.get("start") or {}), objective, ds=body.get("ds") if body.get("ds") in ("year", "m15", "year1", "m1x", "m5x") else "year")
+        o = optimizer.Survey(full_inputs(body.get("start") or {}), objective, ds=body.get("ds") if body.get("ds") in ("year", "m15", "year1", "m1x", "m5x", "m15y") else "year")
         OPT["o"] = o
         threading.Thread(target=o.run, daemon=True).start()
         return {"ok": True}
     o = optimizer.Optimizer(full_inputs(body.get("start") or {}), objective=objective, boxes=bool(body.get("boxes")),
-                            keep_going=bool(body.get("keep")), ds=body.get("ds") if body.get("ds") in ("year", "m15", "year1", "m1x", "m5x") else "year")
+                            keep_going=bool(body.get("keep")), ds=body.get("ds") if body.get("ds") in ("year", "m15", "year1", "m1x", "m5x", "m15y") else "year")
     OPT["o"] = o
     threading.Thread(target=opt_run_and_check, args=(o,), daemon=True).start()
     return {"ok": True}
@@ -1525,7 +1525,7 @@ def risk_start(body):
     for group in dict.fromkeys(groups):
         if group != "stop":
             spaces.extend(optimizer.RISK_SPACE[group])
-    ds = body.get("ds") if body.get("ds") in ("year", "m15", "year1", "m1x", "m5x") else "year"
+    ds = body.get("ds") if body.get("ds") in ("year", "m15", "year1", "m1x", "m5x", "m15y") else "year"
     o = optimizer.Optimizer(start, objective="worst_loss", min_trades=30, ds=ds, space=spaces, trade_floor_ratio=0.70, exhaustive=True)
     o.risk_groups = groups
     RISK_OPT["o"] = o
@@ -1566,7 +1566,7 @@ def lab_start(body):
     if LAB[slot] and LAB[slot].running:
         LAB[slot].stop()
     inputs = full_inputs(body.get("inputs") or {})
-    ds = body.get("ds") if body.get("ds") in ("year", "m15", "tv", "year1", "m1x", "m5x") else "year"
+    ds = body.get("ds") if body.get("ds") in ("year", "m15", "tv", "year1", "m1x", "m5x", "m15y") else "year"
     kw = {k: body.get(k) for k in ("lab", "sets", "objective", "fx", "fy", "xs", "ys", "focus", "priority") if body.get(k) is not None}
     key = json.dumps([inputs, "year" if ds == "tv" else ds], sort_keys=True)
     if action == "search" and LAB["cat"] and LAB["cat"][0] == key:
@@ -1681,7 +1681,7 @@ def lab_research(body):
     if any(j["running"] and j["kind"] == "research" for j in HJOBS.values()):
         return {"error": "Claude is already researching; wait for it to finish"}
     inputs = full_inputs(body.get("inputs") or {})
-    ds = body.get("ds") if body.get("ds") in ("year", "m15", "year1", "m1x", "m5x") else "year"
+    ds = body.get("ds") if body.get("ds") in ("year", "m15", "year1", "m1x", "m5x", "m15y") else "year"
     q = (body.get("question") or "").strip() or "Study my exit and make it better."
     jid = f"r{int(time.time() * 1000)}"
     base_file = RESEARCH.parent / f"research_{jid}_settings.json"
@@ -1766,7 +1766,7 @@ MLJ = {"job": None}
 def ml_start(body):
     if MLJ["job"] and MLJ["job"].running:
         MLJ["job"].stop()
-    ds = body.get("ds") if body.get("ds") in ("year", "m15", "tv", "year1", "m1x", "m5x") else "year"
+    ds = body.get("ds") if body.get("ds") in ("year", "m15", "tv", "year1", "m1x", "m5x", "m15y") else "year"
     MLJ["job"] = ml.start(full_inputs(body.get("inputs") or {}), ds, [a for a in (body.get("algos") or []) if a in ml.ALGOS], body.get("thr") or 0.5)
     return {"ok": True}
 
@@ -1849,7 +1849,7 @@ def mlx_start(body):
 def lego_test(body):
     inputs = full_inputs(dict(body.get("inputs") or {}, **(body.get("sets") or {})))
     base_in = full_inputs(body.get("inputs") or {})
-    ds = body.get("ds") if body.get("ds") in ("year", "m15", "year1", "m1x", "m5x") else "year"
+    ds = body.get("ds") if body.get("ds") in ("year", "m15", "year1", "m1x", "m5x", "m15y") else "year"
     lego = {k: v for k, v in (body.get("lego") or {}).items() if k in ("ma", "loc", "candle", "loc_k", "mom_body", "mom_atr")}
     win, labels = exitlab.window_of(ds, base_in)
     out = {"labels": labels, "ds": ds}
@@ -1868,7 +1868,7 @@ MIS = {"job": None}
 def mission_start(body):
     lab = exitlab.clean(body.get("lab") or {}) if body.get("lab") else None
     lab = lab if lab and [f for f in lab if f != "pess"] else None
-    ds = body.get("ds") if body.get("ds") in ("year", "m15", "tv", "year1", "m1x", "m5x") else "year"
+    ds = body.get("ds") if body.get("ds") in ("year", "m15", "tv", "year1", "m1x", "m5x", "m15y") else "year"
     MIS["job"] = mission.start(full_inputs(body.get("inputs") or {}), ds, lab, body.get("capital") or 1000, body.get("mode") or "risk", body.get("lots") or 0.01,
                                body.get("risk_pct") or 1, body.get("leverage") or 500, body.get("max_dd") or 20,
                                {k: v for k, v in (body.get("lego") or {}).items() if k in ("ma", "loc", "candle", "loc_k", "mom_body", "mom_atr")} or None)

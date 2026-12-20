@@ -111,7 +111,10 @@ class Optimizer:
         if window is None and ds in ("m15", "m1x"):                       # 4 years: tune on 2023 + 2024, judge on 2025 + 2026 (never seen while tuning)
             s, m = sim._ep(sim.datetime(2023, 1, 1)), sim._ep(sim.datetime(2025, 1, 1))
             window = (s, m, m, sim._ep(sim.datetime(2027, 1, 1)))
-        self.labels = ("2023 – 2024", "2025 – 2026") if ds in ("m15", "m1x") else ("Jan – Jun", "Jul – Oct")
+        if window is None and ds == "m15y":                               # 10 years: tune on 2016 - 2022 (Dukascopy), judge on 2023 - 2026 (Blueberry)
+            s, m = sim._ep(sim.datetime(2016, 1, 1)), sim._ep(sim.datetime(2023, 1, 1))
+            window = (s, m, m, sim._ep(sim.datetime(2027, 1, 1)))
+        self.labels = ("2023 – 2024", "2025 – 2026") if ds in ("m15", "m1x") else ("2016 – 2022", "2023 – 2026") if ds == "m15y" else ("Jan – Jun", "Jul – Oct")
         self.window = window
         self.start = {k: str(v) for k, v in start.items()}
         self.objective, self.boxes, self.keep, self.min_trades = objective, boxes, keep_going, min_trades

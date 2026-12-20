@@ -202,7 +202,7 @@ def features(ds, D):
         return _CACHE[ds]
     t15, t1 = D["t15"], D["t1"]
     w1 = np.ones(len(t1))
-    if ds == "m15":
+    if ds in ("m15", "m15y"):                              # m15y: the 4-year raw ticks; 2016-2022 minutes count 1 each
         try:
             from pathlib import Path
             T = np.memmap(Path(__file__).parent / "simdata" / "m15_tick_raw_t.bin", dtype=np.float64, mode="r")

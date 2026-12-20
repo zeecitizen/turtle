@@ -122,7 +122,7 @@ class BoxOpt:
     def _labels(self, inp, r):
         D = sim.data(self.ds)
         nf, ns = int(float(inp["InpEmaFast"])), int(float(inp["InpEmaSlow"]))
-        fam = rbox.label_trades(self.ds, D, r, *sim.emas(nf, ns, self.ds)) if self.ds in ("m15", "year", "tv", "year1", "m1x") else [[-1] * rbox.NF for _ in r]
+        fam = rbox.label_trades(self.ds, D, r, *sim.emas(nf, ns, self.ds)) if self.ds in ("m15", "m15y", "year", "tv", "year1", "m1x") else [[-1] * rbox.NF for _ in r]
         out = []
         for x, fb in zip(r, fam):
             buy = x[0] > 0; bk = int(round(x[8]))

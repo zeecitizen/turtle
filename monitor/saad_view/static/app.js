@@ -297,7 +297,7 @@ function hypHtml(t, x, i) {
   let h = `<div class="row" style="gap:6px;margin-top:6px"><button data-hyp="test" data-i="${i}" ${jt ? 'disabled' : ''}>${jt ? '⏳ ' + esc(jt.phase || 'testing') : (T ? '🧪 Test again' : '🧪 Test hypothesis')}</button></div>`;
   if (T) {
     const [LA, LB] = T.labels, B0 = T.base, tot0 = B0.train.net + B0.test.net, c = (s) => `${money(s.net)} · ${s.wr}% · ${s.n}`;
-    h += `<div class="k" style="margin-top:4px">Tested on ${T.ds === 'm15' ? '4 years' : '2026'} (${esc(T.at)}). Your settings: ${LA} ${money(B0.train.net)} · ${LB} ${money(B0.test.net)} · total ${money(tot0)}</div>`;
+    h += `<div class="k" style="margin-top:4px">Tested on ${T.ds === 'm15' ? '4 years' : T.ds === 'm15y' ? '10 years' : '2026'} (${esc(T.at)}). Your settings: ${LA} ${money(B0.train.net)} · ${LB} ${money(B0.test.net)} · total ${money(tot0)}</div>`;
     T.hyps.forEach((y, j) => {
       const ch = [Object.entries(y.changes || {}).map(([a, b]) => `${esc(a.replace(/^Inp/, ''))} ${esc(b)}`).join(', '), y.describe ? `Exit Lab: ${esc(y.describe)}` : ''].filter(Boolean).join(' · ');
       h += `<div style="border-left:3px solid #2962ff;padding:4px 6px;margin-top:6px"><b>${esc(y.hypothesis || '')}</b><div class="k">${esc(y.note || '')}${y.exact === false ? ' (approximate)' : ''}</div>`;
@@ -921,7 +921,7 @@ function pOpt() {
     return h;
   }
   const B = o.baseline, best = o.best, line = (x) => x ? `${money(x.net)} · WR ${x.wr}% · PF ${x.pf} · ${x.n} trades${o.objective === 'avg_loss' ? ` · avg loss ${money(x.avg_loss)}` : ''}${o.objective === 'worst_loss' ? ` · worst loss ${money(x.worst_loss)}` : ''}` : '–';
-  h += `<p class="note">${o.running ? '⏳ running' : o.error ? 'stopped: ' + esc(o.error) : '✓ done'} · ${o.evals.toLocaleString()} settings tried in ${o.seconds} s (each one a full run over ${o.ds === 'm15' ? 'all 4 years' : 'the year'}) · ${o.passes} passes${o.restarts ? ' · ' + o.restarts + ' restarts' : ''}</p>`;
+  h += `<p class="note">${o.running ? '⏳ running' : o.error ? 'stopped: ' + esc(o.error) : '✓ done'} · ${o.evals.toLocaleString()} settings tried in ${o.seconds} s (each one a full run over ${o.ds === 'm15' ? 'all 4 years' : o.ds === 'm15y' ? 'all 10 years' : 'the year'}) · ${o.passes} passes${o.restarts ? ' · ' + o.restarts + ' restarts' : ''}</p>`;
   h += table(['', `${LA} (optimized on)`, `${LB} (unseen)`, 'All'], [
     `<tr><td>Your settings</td><td>${line(B.train)}</td><td>${line(B.test)}</td><td>${line(B.year)}</td></tr>`,
     best ? `<tr class="tot"><td>Best found</td><td>${line(best.train)}</td><td class="${best.test && B.test && best.test.net < B.test.net ? 'bad' : 'pos'}">${line(best.test)}</td><td>${line(best.year)}</td></tr>` : '']);
